@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
@@ -35,6 +36,7 @@ fun PlayerSourcesPanel(
     onReload: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    errorMessage: String? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val contentLabel = if (currentSeason != null && currentEpisode != null) {
@@ -77,6 +79,24 @@ fun PlayerSourcesPanel(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+
+            if (errorMessage != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "This source failed. Pick another one below.",
+                    color = Color(0xFFFF6B6B),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = errorMessage,
+                    color = tokens.colors.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
 

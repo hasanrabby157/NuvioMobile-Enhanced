@@ -76,6 +76,8 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     onDismissMovieRecommendations: () -> Unit = {},
     errorMessage: String?,
     onDismissError: () -> Unit,
+    sourcesPanelVisible: Boolean = false,
+    onChooseSource: (() -> Unit)? = null,
 ) {
     var skipHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -191,10 +193,12 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         }
     }
 
-    if (errorMessage != null) {
+    // While the sources list is open it carries the error note itself.
+    if (errorMessage != null && !sourcesPanelVisible) {
         ErrorModal(
             message = errorMessage,
             onDismiss = onDismissError,
+            onChooseSource = onChooseSource,
         )
     }
 }

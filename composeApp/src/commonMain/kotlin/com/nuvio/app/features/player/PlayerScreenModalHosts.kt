@@ -68,6 +68,11 @@ internal fun PlayerScreenModalHosts(
     onVideoSettingsModalDismissed: () -> Unit,
     animeEnhancementStatus: AnimeEnhancementStatus? = null,
     showSourcesPanel: Boolean,
+    sourcesErrorMessage: String? = null,
+    showNowPlayingPanel: Boolean = false,
+    nowPlayingInfo: NowPlayingInfo? = null,
+    onNowPlayingChangeSource: () -> Unit = {},
+    onNowPlayingDismissed: () -> Unit = {},
     sourceStreamsState: StreamsUiState,
     contentTitle: String,
     activeEpisodeTitle: String?,
@@ -223,7 +228,17 @@ internal fun PlayerScreenModalHosts(
         onStreamSelected = onSourceStreamSelected,
         onReload = onReloadSources,
         onDismiss = onSourcesPanelDismissed,
+        errorMessage = sourcesErrorMessage,
     )
+
+    if (nowPlayingInfo != null) {
+        PlayerNowPlayingPanel(
+            visible = showNowPlayingPanel,
+            info = nowPlayingInfo,
+            onChangeSource = onNowPlayingChangeSource,
+            onDismiss = onNowPlayingDismissed,
+        )
+    }
 
     PlayerLiveChannelsPanel(
         visible = showLiveChannelsPanel,

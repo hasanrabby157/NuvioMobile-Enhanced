@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Groups
@@ -162,6 +163,7 @@ internal fun PlayerControlsShell(
     onOrientationToggleClick: (() -> Unit)? = null,
     isPortraitPlayback: Boolean = false,
     onInfoClick: (() -> Unit)? = null,
+    onSourceInfoClick: (() -> Unit)? = null,
     onRateClick: (() -> Unit)? = null,
     userRating: Int? = null,
     onSourcesClick: (() -> Unit)? = null,
@@ -313,6 +315,7 @@ internal fun PlayerControlsShell(
                     onOrientationToggleClick = onOrientationToggleClick,
                     isPortraitPlayback = isPortraitPlayback,
                     onInfoClick = onInfoClick,
+                    onSourceInfoClick = onSourceInfoClick,
                     onRateClick = onRateClick,
                     userRating = userRating,
                     onOpenInExternalPlayer = onOpenInExternalPlayer,
@@ -552,6 +555,7 @@ private fun PlayerHeader(
     onOrientationToggleClick: (() -> Unit)? = null,
     isPortraitPlayback: Boolean = false,
     onInfoClick: (() -> Unit)?,
+    onSourceInfoClick: (() -> Unit)?,
     onRateClick: (() -> Unit)? = null,
     userRating: Int? = null,
     onOpenInExternalPlayer: (() -> Unit)?,
@@ -759,6 +763,15 @@ private fun PlayerHeader(
                                     }
                                 }
                                 LegacyTopButton.PLAYBACK_INFO -> {
+                                    if (onSourceInfoClick != null) {
+                                        PlayerHeaderIconButton(
+                                            icon = Icons.Rounded.Link,
+                                            contentDescription = "Now playing source",
+                                            buttonSize = metrics.headerIconSize + 16.dp,
+                                            iconSize = metrics.headerIconSize,
+                                            onClick = onSourceInfoClick,
+                                        )
+                                    }
                                     if (onInfoClick != null) {
                                         PlayerHeaderIconButton(
                                             icon = Icons.Rounded.Info,
