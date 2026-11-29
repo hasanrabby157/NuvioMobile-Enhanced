@@ -1,7 +1,6 @@
 package com.nuvio.app.features.home
 
 import com.nuvio.app.features.watched.withoutWatched
-import com.nuvio.app.features.home.components.HomeHideWatchedToggle
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -1213,16 +1212,6 @@ fun HomeScreen(
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                         )
 
-                        item(key = HOME_HIDE_WATCHED_TOGGLE_KEY, contentType = HOME_HIDE_WATCHED_TOGGLE_KEY) {
-                            HomeHideWatchedToggle(
-                                enabled = hideWatched,
-                                onToggle = { HomeCatalogSettingsRepository.setHideWatchedContent(!hideWatched) },
-                                modifier = Modifier
-                                    .padding(horizontal = homeSectionPadding)
-                                    .padding(bottom = 8.dp),
-                            )
-                        }
-
                         keyedEnabledHomeItems.forEach { keyedSettingsItem ->
                             val settingsItem = keyedSettingsItem.value
                             if (settingsItem.isCollection) {
@@ -1326,7 +1315,6 @@ private fun LazyListScope.homeContinueWatchingSections(
 private const val HOME_CATALOG_PREVIEW_LIMIT = 18
 private const val HOME_CONTINUE_WATCHING_SECTION_KEY = "home_continue_watching"
 private const val HOME_UPCOMING_SECTION_KEY = "home_upcoming"
-private const val HOME_HIDE_WATCHED_TOGGLE_KEY = "home_hide_watched_toggle"
 
 private const val HOME_CATALOG_ROW_CONTENT_TYPE = "home_catalog_row"
 private const val HOME_COLLECTION_ROW_CONTENT_TYPE = "home_collection_row"
