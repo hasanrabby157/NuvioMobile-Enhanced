@@ -51,6 +51,7 @@ internal data class HomeCatalogSettingsUiState(
     val heroTrailerStartUnmuted: Boolean = false,
     val showCatalogType: Boolean = true,
     val hideUnreleasedContent: Boolean = false,
+    val hideWatchedContent: Boolean = false,
     val items: List<HomeCatalogSettingsItem> = emptyList(),
 ) {
     val signature: String
@@ -68,6 +69,8 @@ internal data class HomeCatalogSettingsUiState(
             append(showCatalogType)
             append('|')
             append(hideUnreleasedContent)
+            append('|')
+            append(hideWatchedContent)
             append('|')
             append(
                 items.joinToString(separator = "|") { item ->
@@ -146,6 +149,7 @@ private data class StoredHomeCatalogSettingsPayload(
     val heroTrailerStartUnmuted: Boolean = false,
     val showCatalogType: Boolean = true,
     val hideUnreleasedContent: Boolean = false,
+    val hideWatchedContent: Boolean = false,
     val items: List<StoredHomeCatalogPreference> = emptyList(),
     val heroSourcesChosen: Boolean? = null,
 )
@@ -184,6 +188,7 @@ object HomeCatalogSettingsRepository {
     private var heroTrailerStartUnmuted = false
     private var showCatalogType = true
     private var hideUnreleasedContent = false
+    private var hideWatchedContent = false
     private var heroSourcesChosen = false
 
     fun onProfileChanged() {
@@ -196,6 +201,7 @@ object HomeCatalogSettingsRepository {
         heroTrailerStartUnmuted = false
         showCatalogType = true
         hideUnreleasedContent = false
+        hideWatchedContent = false
         heroSourcesChosen = false
         definitions = emptyList()
         collectionDefinitions = emptyList()
@@ -218,6 +224,7 @@ object HomeCatalogSettingsRepository {
         heroTrailerStartUnmuted = false
         showCatalogType = true
         hideUnreleasedContent = false
+        hideWatchedContent = false
         heroSourcesChosen = false
         _uiState.value = HomeCatalogSettingsUiState()
     }
@@ -349,6 +356,15 @@ object HomeCatalogSettingsRepository {
         HomeCatalogSettingsSyncService.triggerPush()
     }
 
+    /** Global "Hide Watched" switch. Stored locally; filtering happens in the UI layers. */
+    fun setHideWatchedContent(enabled: Boolean) {
+        ensureLoaded()
+        if (hideWatchedContent == enabled) return
+        hideWatchedContent = enabled
+        publish()
+        persist()
+    }
+
     fun setHeroSourceEnabled(key: String, enabled: Boolean) {
         ensureLoaded()
         if (!heroSourcesChosen) {
@@ -395,6 +411,7 @@ object HomeCatalogSettingsRepository {
         heroTrailerStartUnmuted = false
         showCatalogType = true
         hideUnreleasedContent = false
+        hideWatchedContent = false
         heroSourcesChosen = false
         preferences = emptyMap()
         normalizePreferences()
@@ -501,6 +518,7 @@ object HomeCatalogSettingsRepository {
             heroTrailerStartUnmuted = parsedPayload.heroTrailerStartUnmuted
             showCatalogType = parsedPayload.showCatalogType
             hideUnreleasedContent = parsedPayload.hideUnreleasedContent
+            hideWatchedContent = parsedPayload.hideWatchedContent
             preferences = parsedPayload.items.associateBy { it.key }
             heroSourcesChosen = parsedPayload.heroSourcesChosen ?: hasStoredHeroChoice(parsedPayload.items)
             publish()
@@ -628,6 +646,7 @@ object HomeCatalogSettingsRepository {
             heroTrailerStartUnmuted = heroTrailerStartUnmuted,
             showCatalogType = showCatalogType,
             hideUnreleasedContent = hideUnreleasedContent,
+            hideWatchedContent = hideWatchedContent,
             items = items,
         )
     }
@@ -643,6 +662,7 @@ object HomeCatalogSettingsRepository {
                     heroTrailerStartUnmuted = heroTrailerStartUnmuted,
                     showCatalogType = showCatalogType,
                     hideUnreleasedContent = hideUnreleasedContent,
+                    hideWatchedContent = hideWatchedContent,
                     items = preferences.values.sortedBy { it.order },
                     heroSourcesChosen = heroSourcesChosen,
                 ),
