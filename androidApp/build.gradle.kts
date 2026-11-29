@@ -73,6 +73,12 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = releaseAppVersionCode
         versionName = releaseAppVersionName
+        // Optional: build only some CPU types, e.g. -Pnuvio.android.abis=arm64-v8a (debug builds only).
+        providers.gradleProperty("nuvio.android.abis").orNull?.let { list ->
+            ndk {
+                abiFilters += list.split(",").map(String::trim).filter(String::isNotEmpty)
+            }
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -222,7 +228,11 @@ val rust = tasks.register<CargoNdkBuild>("buildRust") {
     workspace = native
     sources.from(fileTree(native) { exclude("target/**", "**/*.md") })
     crate = "aiostreams-native-android"
-    abis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    abis.set(
+        providers.gradleProperty("nuvio.android.abis")
+            .map { value -> value.split(",").map(String::trim).filter(String::isNotEmpty) }
+            .orElse(listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")),
+    )
     minSdk = libs.versions.android.minSdk.get().toInt()
     ndkVersion = androidComponents.sdkComponents.ndkDirectory.map { it.asFile.name }
     ndk = androidComponents.sdkComponents.ndkDirectory
