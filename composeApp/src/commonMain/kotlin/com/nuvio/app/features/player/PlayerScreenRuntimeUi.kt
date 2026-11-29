@@ -1156,7 +1156,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         showSourcesPanel = showSourcesPanel,
         sourcesErrorMessage = errorMessage,
         showNowPlayingPanel = showNowPlayingPanel,
-        nowPlayingInfo = buildNowPlayingInfo(),
+        nowPlayingInfo = buildSourceNowPlayingInfo(),
         onNowPlayingChangeSource = {
             showNowPlayingPanel = false
             openSourcesPanel()

@@ -22,7 +22,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 /** What the Now Playing card shows about the source that is playing right now. */
-internal data class NowPlayingInfo(
+internal data class SourceNowPlayingInfo(
     val addon: String?,
     val title: String?,
     val details: String?,
@@ -34,7 +34,7 @@ internal data class NowPlayingInfo(
     val resolution: String?,
 )
 
-internal fun PlayerScreenRuntime.buildNowPlayingInfo(): NowPlayingInfo {
+internal fun PlayerScreenRuntime.buildSourceNowPlayingInfo(): SourceNowPlayingInfo {
     val stream = activeStream
     val hash = activeTorrentInfoHash ?: stream?.p2pInfoHash
     val url = activeSourceUrl
@@ -54,7 +54,7 @@ internal fun PlayerScreenRuntime.buildNowPlayingInfo(): NowPlayingInfo {
     }
     val width = playbackSnapshot.videoWidth
     val height = playbackSnapshot.videoHeight
-    return NowPlayingInfo(
+    return SourceNowPlayingInfo(
         addon = activeProviderName?.takeIf { it.isNotBlank() },
         title = activeStreamTitle?.takeIf { it.isNotBlank() },
         details = activeStreamSubtitle?.takeIf { it.isNotBlank() },
@@ -79,7 +79,7 @@ private fun nowPlayingSizeLabel(bytes: Long): String {
 @Composable
 internal fun PlayerNowPlayingPanel(
     visible: Boolean,
-    info: NowPlayingInfo,
+    info: SourceNowPlayingInfo,
     onChangeSource: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,

@@ -70,7 +70,7 @@ internal fun PlayerScreenModalHosts(
     showSourcesPanel: Boolean,
     sourcesErrorMessage: String? = null,
     showNowPlayingPanel: Boolean = false,
-    nowPlayingInfo: NowPlayingInfo? = null,
+    nowPlayingInfo: SourceNowPlayingInfo? = null,
     onNowPlayingChangeSource: () -> Unit = {},
     onNowPlayingDismissed: () -> Unit = {},
     sourceStreamsState: StreamsUiState,
