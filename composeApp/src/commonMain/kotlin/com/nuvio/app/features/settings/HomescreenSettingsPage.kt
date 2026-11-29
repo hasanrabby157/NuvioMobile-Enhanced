@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.features.watched.rememberHideWatchedEnabled
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
@@ -191,6 +193,14 @@ internal fun LazyListScope.homescreenSettingsContent(
                     checked = hideUnreleasedContent,
                     isTablet = isTablet,
                     onCheckedChange = HomeCatalogSettingsRepository::setHideUnreleasedContent,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = "Hide watched",
+                    description = "Hide movies and series you have already watched from Home, Discover, catalogs and collections. Search always shows everything.",
+                    checked = rememberHideWatchedEnabled(),
+                    isTablet = isTablet,
+                    onCheckedChange = HomeCatalogSettingsRepository::setHideWatchedContent,
                 )
             }
         }
