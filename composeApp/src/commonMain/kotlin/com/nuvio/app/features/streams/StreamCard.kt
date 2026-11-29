@@ -73,6 +73,7 @@ internal fun StreamCard(
     isCurrent: Boolean = false,
     currentLabel: String? = null,
     outlined: Boolean = false,
+    compact: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
     val cardShape = RoundedCornerShape(12.dp)
@@ -83,7 +84,7 @@ internal fun StreamCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
+            .heightIn(min = if (compact) 0.dp else 68.dp)
             .shadow(
                 elevation = 2.dp,
                 shape = cardShape,
@@ -123,7 +124,7 @@ internal fun StreamCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(14.dp),
+            .padding(if (compact) 8.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -164,8 +165,8 @@ internal fun StreamCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        lineHeight = if (compact) 15.sp else 18.sp,
                         shadow = streamGlassTextShadow(),
                     ),
                     color = Color.White,
