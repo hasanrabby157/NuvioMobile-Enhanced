@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -59,7 +60,7 @@ fun PlayerSourcesPanel(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             PlayerPanelHeader(
                 title = stringResource(Res.string.compose_player_panel_sources),
@@ -70,7 +71,7 @@ fun PlayerSourcesPanel(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(2.dp))
 
             if (errorMessage != null) {
                 val reason = errorMessage.lines().map { it.trim() }.lastOrNull { it.isNotEmpty() } ?: errorMessage
@@ -91,7 +92,7 @@ fun PlayerSourcesPanel(
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(4.dp))
 
             PlayerProviderFilterRow(
                 streamsUiState = streamsUiState,
@@ -99,12 +100,13 @@ fun PlayerSourcesPanel(
                 onRefresh = onReload,
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(2.dp))
 
             PlayerStreamList(
                 streamsUiState = streamsUiState,
                 onStreamSelected = onStreamSelected,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 2.dp, top = 4.dp, end = 2.dp, bottom = 8.dp),
                 currentStream = currentStream,
                 currentLabel = stringResource(Res.string.compose_player_playing),
             )

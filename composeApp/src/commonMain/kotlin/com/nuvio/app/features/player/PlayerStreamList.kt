@@ -125,12 +125,13 @@ internal fun PlayerStreamList(
             LazyColumn(
                 state = listState,
                 modifier = modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = contentPadding,
             ) {
                 sharedStream?.let { shared ->
                     item(key = "shared_stream") {
                         StreamCard(
+                            compact = true,
                             stream = shared.stream,
                             enabled = true,
                             appendInstantServiceToDefaultName = false,
@@ -148,6 +149,7 @@ internal fun PlayerStreamList(
                     key = { index, _ -> streamKeys[index] },
                 ) { index, stream ->
                     StreamCard(
+                        compact = true,
                         stream = stream,
                         enabled = stream.isSelectableForPlayback(debridSettings.canResolvePlayableLinks),
                         appendInstantServiceToDefaultName = debridSettings.canResolvePlayableLinks &&

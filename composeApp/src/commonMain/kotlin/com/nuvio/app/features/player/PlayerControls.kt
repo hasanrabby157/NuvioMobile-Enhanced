@@ -346,6 +346,7 @@ internal fun PlayerControlsShell(
                         onPictureInPictureClick = onPictureInPictureClick,
                         onDiscTitlesClick = onDiscTitlesClick,
                         onCustomizeToolbarClick = onCustomizeToolbarClick,
+                        onSourceInfoClick = onSourceInfoClick,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .windowInsetsPadding(playerToolbarTopInsets(metrics))
