@@ -1,5 +1,8 @@
 package com.nuvio.app.features.details
 
+import com.nuvio.app.features.watched.withoutWatched
+import com.nuvio.app.features.watched.rememberHideWatchedEnabled
+
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -2615,7 +2618,15 @@ private fun ConfiguredMetaSections(
                 }
             }
             MetaScreenSectionKey.MORE_LIKE_THIS -> {
-                if (hasMoreLikeThisSection) {
+                val hideWatchedMoreLikeThis = rememberHideWatchedEnabled()
+                val moreLikeThisItems = remember(meta.moreLikeThis, hideWatchedMoreLikeThis, watchedKeys, fullyWatchedSeriesKeys) {
+                    if (hideWatchedMoreLikeThis) {
+                        meta.moreLikeThis.withoutWatched(watchedKeys, fullyWatchedSeriesKeys)
+                    } else {
+                        meta.moreLikeThis
+                    }
+                }
+                if (hasMoreLikeThisSection && moreLikeThisItems.isNotEmpty()) {
                     val sourceLabel = when (meta.moreLikeThisSource) {
                         MoreLikeThisSource.TMDB -> stringResource(Res.string.detail_more_like_this_powered_by_tmdb)
                         MoreLikeThisSource.TRAKT -> stringResource(Res.string.detail_more_like_this_powered_by_trakt)
@@ -2624,7 +2635,7 @@ private fun ConfiguredMetaSections(
                     }
                     DetailPosterRailSection(
                         title = stringResource(Res.string.details_more_like_this),
-                        items = meta.moreLikeThis,
+                        items = moreLikeThisItems,
                         watchedKeys = watchedKeys,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                         showHeader = showHeader,
