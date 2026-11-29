@@ -72,33 +72,26 @@ fun PlayerSourcesPanel(
 
             Spacer(Modifier.height(16.dp))
 
-            Text(
-                text = contentLabel,
-                color = tokens.colors.textSecondary,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
             if (errorMessage != null) {
-                Spacer(Modifier.height(10.dp))
+                val reason = errorMessage.lines().map { it.trim() }.lastOrNull { it.isNotEmpty() } ?: errorMessage
                 Text(
-                    text = "This source failed. Pick another one below.",
+                    text = "Source failed · $reason",
                     color = Color(0xFFFF6B6B),
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            } else {
                 Text(
-                    text = errorMessage,
+                    text = contentLabel,
                     color = tokens.colors.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             PlayerProviderFilterRow(
                 streamsUiState = streamsUiState,

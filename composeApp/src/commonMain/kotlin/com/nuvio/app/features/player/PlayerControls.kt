@@ -763,15 +763,6 @@ private fun PlayerHeader(
                                     }
                                 }
                                 LegacyTopButton.PLAYBACK_INFO -> {
-                                    if (onSourceInfoClick != null) {
-                                        PlayerHeaderIconButton(
-                                            icon = Icons.Rounded.Link,
-                                            contentDescription = "Now playing source",
-                                            buttonSize = metrics.headerIconSize + 16.dp,
-                                            iconSize = metrics.headerIconSize,
-                                            onClick = onSourceInfoClick,
-                                        )
-                                    }
                                     if (onInfoClick != null) {
                                         PlayerHeaderIconButton(
                                             icon = Icons.Rounded.Info,
@@ -805,6 +796,15 @@ private fun PlayerHeader(
                                     }
                                 }
                                 LegacyTopButton.LOCK -> {
+                                    if (onSourceInfoClick != null && !isLocked) {
+                                        PlayerHeaderIconButton(
+                                            icon = Icons.Rounded.Link,
+                                            contentDescription = "Now playing source",
+                                            buttonSize = metrics.headerIconSize + 16.dp,
+                                            iconSize = metrics.headerIconSize,
+                                            onClick = onSourceInfoClick,
+                                        )
+                                    }
                                     PlayerHeaderIconButton(
                                         icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                                         contentDescription = if (isLocked) {
