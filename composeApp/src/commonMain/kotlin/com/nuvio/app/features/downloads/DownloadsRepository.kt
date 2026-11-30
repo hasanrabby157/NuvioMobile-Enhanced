@@ -184,10 +184,11 @@ object DownloadsRepository {
         stream: StreamItem,
         episodeOverview: String? = null,
         showMeta: MetaDetails? = null,
+        sourceUrlOverride: String? = null,
     ): DownloadEnqueueResult {
         ensureLoaded()
 
-        val sourceUrl = stream.playableDirectUrl
+        val sourceUrl = (sourceUrlOverride ?: stream.playableDirectUrl)
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: return DownloadEnqueueResult.MissingUrl
@@ -806,7 +807,11 @@ private fun buildFileName(
         title.ifBlank { fallbackTitle }
     }
 
-    val extension = sourceUrl.fileExtensionFromUrl()
+    val extension = if (sourceUrl.startsWith(P2P_DOWNLOAD_SCHEME, ignoreCase = true)) {
+        p2pDownloadFileExtension(sourceUrl)
+    } else {
+        sourceUrl.fileExtensionFromUrl()
+    }
     return buildString {
         append(baseTitle.sanitizeFileName().ifBlank { "download" }.take(92))
         append('_')
@@ -834,6 +839,7 @@ private fun String.fileExtensionFromUrl(): String {
 
 internal fun String.isSupportedDownloadUrl(): Boolean {
     val normalized = trim().lowercase()
+    if (normalized.startsWith(P2P_DOWNLOAD_SCHEME)) return parseP2pDownloadUrl(trim()) != null
     if (normalized.startsWith("magnet:")) return false
     if (normalized.endsWith(".m3u8") || normalized.contains(".m3u8?")) return false
     if (normalized.endsWith(".mpd") || normalized.contains(".mpd?")) return false

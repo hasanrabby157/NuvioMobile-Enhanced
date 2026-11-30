@@ -45,8 +45,12 @@ internal object BatchDownloadQueuer {
             for (item in items) {
                 if (ProfileRepository.activeProfileId != startingProfileId) break
                 val target = meta.batchTargetFor(item.episode, item.season)
+                var sourceUrlOverride: String? = null
                 val streamToEnqueue = when (val resolved = resolveDownloadableStream(item.stream, target)) {
-                    is StreamCandidateResolution.Success -> resolved.stream
+                    is StreamCandidateResolution.Success -> {
+                        sourceUrlOverride = resolved.sourceUrlOverride
+                        resolved.stream
+                    }
                     StreamCandidateResolution.MissingApiKey -> {
                         // Only debrid sources need the key; other episodes may use direct links.
                         InAppLogger.warn("Downloads/Batch", "Missing debrid API key, skipping S${target.season}E${target.episode}")
@@ -60,9 +64,10 @@ internal object BatchDownloadQueuer {
                     }
                 }
 
+                val urlOverride = sourceUrlOverride
                 val didEnqueue = withContext(Dispatchers.Main) {
                     if (ProfileRepository.activeProfileId != startingProfileId) return@withContext false
-                    if (!enqueue(meta, item.episode, target, streamToEnqueue)) failedCount++
+                    if (!enqueue(meta, item.episode, target, streamToEnqueue, urlOverride)) failedCount++
                     true
                 }
                 if (!didEnqueue) break
@@ -84,7 +89,13 @@ internal object BatchDownloadQueuer {
         queueJob = SupervisorJob()
     }
 
-    private fun enqueue(meta: MetaDetails, episode: MetaVideo, target: BatchEpisodeTarget, stream: StreamItem): Boolean {
+    private fun enqueue(
+        meta: MetaDetails,
+        episode: MetaVideo,
+        target: BatchEpisodeTarget,
+        stream: StreamItem,
+        sourceUrlOverride: String? = null,
+    ): Boolean {
         val episodeDetails = episode.takeUnless { target.isSingleTitle }
         val result = DownloadsRepository.enqueueFromStream(
             contentType = meta.type,
@@ -101,6 +112,7 @@ internal object BatchDownloadQueuer {
             episodeThumbnail = episodeDetails?.thumbnail,
             stream = stream,
             showMeta = meta,
+            sourceUrlOverride = sourceUrlOverride,
         )
         val succeeded = result.isSuccess
         if (!succeeded) InAppLogger.warn("Downloads/Batch", "Enqueue returned ${result.name} for S${target.season}E${target.episode}")
@@ -108,7 +120,7 @@ internal object BatchDownloadQueuer {
     }
 
     private sealed interface StreamCandidateResolution {
-        data class Success(val stream: StreamItem) : StreamCandidateResolution
+        data class Success(val stream: StreamItem, val sourceUrlOverride: String? = null) : StreamCandidateResolution
         data object MissingApiKey : StreamCandidateResolution
         data class Failed(val reason: String) : StreamCandidateResolution
     }
@@ -119,6 +131,13 @@ internal object BatchDownloadQueuer {
         target: BatchEpisodeTarget,
     ): StreamCandidateResolution {
         if (candidate.isDownloadableDirectLink()) return StreamCandidateResolution.Success(candidate)
+
+        // A torrent without a usable debrid route downloads through the built-in torrent engine.
+        if (!DirectDebridPlaybackResolver.shouldResolveToPlayableStream(candidate)) {
+            candidate.p2pDownloadUrlOrNull()?.let { p2pUrl ->
+                return StreamCandidateResolution.Success(candidate, sourceUrlOverride = p2pUrl)
+            }
+        }
         if (!candidate.isResolverDependent()) return StreamCandidateResolution.Failed("Could not resolve downloadable stream")
 
         if (DirectDebridPlaybackResolver.shouldResolveToPlayableStream(candidate)) {
