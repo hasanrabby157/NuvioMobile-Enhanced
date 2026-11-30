@@ -1,5 +1,7 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.features.downloads.p2pDownloadUrlOrNull
+
 import com.nuvio.app.features.debrid.DebridStreamFacts
 import com.nuvio.app.features.debrid.DebridStreamMetadata
 import com.nuvio.app.features.debrid.DebridStreamPreferences
@@ -37,8 +39,10 @@ internal object StreamSourcePrefillSelector {
         streams: List<StreamItem>,
         preferredResolution: DownloadPreferredResolution = DownloadPreferredResolution.DEFAULT,
     ): StreamSelectionResult? {
-        val candidates = streams
-            .filter(::isDownloadCapable)
+        // Torrents that need the built-in engine only count when nothing else can be downloaded.
+        val downloadable = streams.filter(::isDownloadCapable)
+        val pool = downloadable.ifEmpty { streams.filter { it.p2pDownloadUrlOrNull() != null } }
+        val candidates = pool
             .mapIndexed { index, stream ->
                 Candidate(
                     index = index,
