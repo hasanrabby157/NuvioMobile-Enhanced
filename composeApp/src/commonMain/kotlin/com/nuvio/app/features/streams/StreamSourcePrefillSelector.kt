@@ -61,6 +61,10 @@ internal object StreamSourcePrefillSelector {
         return StreamSelectionResult(stream = selected.stream, facts = selected.facts, sizeBytes = selected.size)
     }
 
+    /** Whether the batch downloader can fetch this source: a direct link, a debrid link or a torrent. */
+    internal fun canDownload(stream: StreamItem): Boolean =
+        isDownloadCapable(stream) || stream.p2pDownloadUrlOrNull() != null
+
     private fun isDownloadCapable(stream: StreamItem): Boolean {
         return isDownloadableDirectUrl(stream.playableDirectUrl) ||
             DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)
