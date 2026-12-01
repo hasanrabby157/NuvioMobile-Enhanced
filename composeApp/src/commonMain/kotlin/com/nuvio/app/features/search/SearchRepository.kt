@@ -89,7 +89,13 @@ object SearchRepository {
         val enabledAddons = addons.enabledAddons()
         val hasPendingAddonManifests = enabledAddons.hasPendingEnabledManifests()
         val addonManifestErrorMessage = enabledAddons.firstEnabledManifestError()
-        val activeAddons = enabledAddons.filter { it.manifest != null }
+        // Search only the addons chosen in Settings. An empty or stale choice searches every addon.
+        HomeCatalogSettingsRepository.snapshot()
+        val searchSourceUrls = HomeCatalogSettingsRepository.uiState.value.searchAddonUrls
+        val activeAddons = enabledAddons.filter { it.manifest != null }.let { all ->
+            val chosen = all.filter { it.manifestUrl in searchSourceUrls }
+            if (searchSourceUrls.isEmpty() || chosen.isEmpty()) all else chosen
+        }
         val serverSearches = ServerCatalog.searchTargets()
         if (activeAddons.isEmpty() && serverSearches.isEmpty()) {
             activeJob?.cancel()
