@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +58,10 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.downloads.BatchDialogStep
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.downloads.EpisodePlanStatus
+import com.nuvio.app.features.downloads.SourceMatchStatus
+import com.nuvio.app.features.downloads.isTorrentSource
+import com.nuvio.app.features.downloads.seedCount
+import com.nuvio.app.features.downloads.sourceFileName
 import com.nuvio.app.features.downloads.PlannedEpisodeItem
 import com.nuvio.app.features.downloads.BatchDownloadCoordinator
 import com.nuvio.app.features.downloads.BatchDownloadPlan
@@ -104,11 +114,13 @@ fun BatchDownloadDialog(
         }
         StreamOverrideDialog(
             target = overrideItem,
-            onSelect = { stream ->
+            showApplyToAll = !plan.isSingleTitle && plan.totalSelectedCount > 1,
+            onSelect = { stream, applyToAll ->
                 BatchDownloadCoordinator.overrideEpisodeStream(
                     season = currentSeason,
                     episode = overrideItem.episode,
                     stream = stream,
+                    applyToAll = applyToAll,
                 )
                 overrideTargetItem = null
             },
@@ -472,17 +484,35 @@ private fun EpisodeSourcePlanRow(
                         )
                     }
                     item.status == EpisodePlanStatus.Ready && item.streamCandidate != null -> {
+                        val candidate = item.streamCandidate
                         val badge = item.resolutionLabel
-                        val addon = item.streamCandidate.addonName.takeUnless { it.isNullOrBlank() }
+                        val addon = candidate.addonName.takeUnless { it.isNullOrBlank() }
                         val size = item.sizeBytes?.takeIf { it > 0 }?.let { formatBytes(it) }
-                        val details = streamSourceSummary(badge, addon, size)
-                        Text(
-                            text = details.ifBlank { item.streamCandidate.name ?: stringResource(Res.string.downloads_stream_selected) },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val seeds = candidate.seedCount()?.let { "\uD83D\uDC64 $it" }
+                        val details = listOfNotNull(badge, addon, size, seeds).joinToString(" \u2022 ")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            item.matchStatus?.let { MatchMark(it) }
+                            Text(
+                                text = details.ifBlank { candidate.name ?: stringResource(Res.string.downloads_stream_selected) },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        candidate.sourceFileName()?.let { fileName ->
+                            Text(
+                                text = fileName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     else -> {
                         Text(
@@ -519,7 +549,8 @@ private fun EpisodeSourcePlanRow(
 @Composable
 private fun StreamOverrideDialog(
     target: PlannedEpisodeItem,
-    onSelect: (StreamItem) -> Unit,
+    showApplyToAll: Boolean,
+    onSelect: (StreamItem, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val episodeNumber = target.episode.episode
@@ -528,96 +559,225 @@ private fun StreamOverrideDialog(
     } else {
         stringResource(Res.string.downloads_select_source_dialog_title_single)
     }
-    DialogSurface(
+    // Only sources the downloader can actually fetch are listed.
+    val streams = remember(target.allAvailableStreams, target.streamCandidate) {
+        val usable = target.allAvailableStreams.filter(StreamSourcePrefillSelector::canDownload)
+        val current = target.streamCandidate
+        if (current != null && current !in usable) listOf(current) + usable else usable
+    }
+    val addons = remember(streams) { streams.distinctBy { it.addonId }.map { it.addonId to it.addonName } }
+    var selectedAddonId by remember { mutableStateOf<String?>(null) }
+    var applyToAll by remember { mutableStateOf(true) }
+    val visibleStreams = remember(streams, selectedAddonId) {
+        if (selectedAddonId == null) streams else streams.filter { it.addonId == selectedAddonId }
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = dialogTitle,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        val streams = target.allAvailableStreams
-        if (streams.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.season_download_no_source_found),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            LazyColumn(
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.9f),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                items(streams) { stream ->
-                    val facts = remember(stream) {
-                        DebridStreamMetadata.facts(stream, DebridStreamPreferences())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = dialogTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(text = stringResource(Res.string.action_cancel))
                     }
-                    val isCurrentSelection = stream == target.streamCandidate
+                }
 
-                    val badge = facts.qualityBadge()
-                    val size = StreamSourcePrefillSelector.sizeBytes(stream)?.let { formatBytes(it) }
-                    val addon = stream.addonName
-
-                    val titleText = stream.streamLabel.ifBlank { stream.name ?: stringResource(Res.string.downloads_stream_fallback_title) }
-                    val subtitleText = streamSourceSummary(badge, addon, size)
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(stream) },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isCurrentSelection) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                        },
-                        border = if (isCurrentSelection) {
-                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        } else null,
+                if (streams.isEmpty()) {
+                    Text(
+                        text = stringResource(Res.string.season_download_no_source_found),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp),
                     ) {
+                        item(key = "all") {
+                            SourceChip(
+                                label = "All",
+                                count = streams.size,
+                                selected = selectedAddonId == null,
+                                onClick = { selectedAddonId = null },
+                            )
+                        }
+                        items(addons, key = { it.first }) { (addonId, addonName) ->
+                            SourceChip(
+                                label = addonName,
+                                count = streams.count { it.addonId == addonId },
+                                selected = selectedAddonId == addonId,
+                                onClick = { selectedAddonId = addonId },
+                            )
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(visibleStreams) { stream ->
+                            StreamPickerCard(
+                                stream = stream,
+                                isCurrent = stream == target.streamCandidate,
+                                onClick = { onSelect(stream, applyToAll && showApplyToAll) },
+                            )
+                        }
+                    }
+
+                    if (showApplyToAll) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .clickable { applyToAll = !applyToAll }
+                                .padding(top = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = titleText,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (subtitleText.isNotBlank()) {
-                                    Text(
-                                        text = subtitleText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isCurrentSelection) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            if (isCurrentSelection) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                            Switch(checked = applyToAll, onCheckedChange = { applyToAll = it })
+                            Text(
+                                text = "Use this source for the other episodes",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        DialogButtons {
-            DialogButton(
-                text = stringResource(Res.string.action_cancel),
-                onClick = onDismiss,
-                style = DialogButtonStyle.Secondary,
-            )
+@Composable
+private fun SourceChip(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = if (selected) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        },
+    ) {
+        Text(
+            text = "$label \u00B7 $count",
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun StreamPickerCard(stream: StreamItem, isCurrent: Boolean, onClick: () -> Unit) {
+    val facts = remember(stream) { DebridStreamMetadata.facts(stream, DebridStreamPreferences()) }
+    val title = stream.streamLabel.ifBlank { stream.name ?: stringResource(Res.string.downloads_stream_fallback_title) }
+    val fileName = stream.sourceFileName()?.takeIf { it != title }
+    val details = listOfNotNull(
+        facts.qualityBadge(),
+        StreamSourcePrefillSelector.sizeBytes(stream)?.let { formatBytes(it) },
+        stream.seedCount()?.let { "\uD83D\uDC64 $it" },
+        if (stream.isTorrentSource()) "Torrent" else null,
+    ).joinToString(" \u2022 ")
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (isCurrent) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        },
+        border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (fileName != null) {
+                    Text(
+                        text = fileName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (details.isNotBlank()) {
+                    Text(
+                        text = details,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (isCurrent) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun MatchMark(status: SourceMatchStatus) {
+    val (symbol, color) = when (status) {
+        SourceMatchStatus.Exact -> "\u2713" to Color(0xFF2E7D32)
+        SourceMatchStatus.Similar -> "\u2248" to Color(0xFFB26A00)
+        SourceMatchStatus.NoMatch -> "\u2717" to Color(0xFFC62828)
+    }
+    Text(
+        text = symbol,
+        color = color,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+    )
 }
 
 @Composable
