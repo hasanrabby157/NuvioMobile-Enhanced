@@ -47,7 +47,8 @@ internal object AudioSyncSettings {
     ) {
         this.save = save
         this.saveString = saveString
-        _fallbackEnabled.value = load(FALLBACK_ENABLED) ?: false
+        // This build leaves out Audio Sync's speech engine to stay small, so the fallback stays off.
+        _fallbackEnabled.value = false
         _samplingMode.value = loadString(SAMPLING_MODE)
             ?.let { stored -> AudioSamplingMode.entries.firstOrNull { it.name == stored } }
             ?: DEFAULT_SAMPLING_MODE
