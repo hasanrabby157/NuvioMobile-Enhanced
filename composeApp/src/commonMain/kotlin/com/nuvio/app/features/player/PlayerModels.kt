@@ -56,6 +56,8 @@ data class PlayerLaunch(
     val sourceFromLinkCache: Boolean = false,
     /** The source was picked by auto source selection (or reused from the link cache). */
     val sourceAutoSelected: Boolean = false,
+    /** Play this launch with this engine instead of the default, for example from "Open with libmpv". */
+    val forcedPlaybackEngine: AndroidPlaybackEngine? = null,
 )
 
 object PlayerLaunchStore {
@@ -85,7 +87,10 @@ object PlayerLaunchStore {
 
     fun put(launch: PlayerLaunch): Long {
         val launchId = nextLaunchId++
-        launches[launchId] = LaunchEntry(launch)
+        val requestedEngine = PlayerEngineOverrideRequest.consume()
+        launches[launchId] = LaunchEntry(
+            if (requestedEngine != null) launch.copy(forcedPlaybackEngine = requestedEngine) else launch,
+        )
         prune()
         return launchId
     }

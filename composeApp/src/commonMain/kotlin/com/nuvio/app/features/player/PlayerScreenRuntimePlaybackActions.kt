@@ -147,11 +147,17 @@ internal fun PlayerScreenRuntime.currentLaunch(launch: PlayerLaunch): PlayerLaun
 internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
     val sourceIdentity = sourcePlaybackKey
     if (lastResetSourcePlaybackIdentity != sourceIdentity) {
+        val isFirstReset = lastResetSourcePlaybackIdentity == null
         lastResetSourcePlaybackIdentity = sourceIdentity
         engineFailoverTriggered = false
         engineFailoverDisarmed = false
         engineFailoverSourceIdentity = null
-        playbackEngineOverride = null
+        // The first source keeps an engine chosen at launch, such as "Open with libmpv".
+        playbackEngineOverride = if (isFirstReset) {
+            args.launchId?.let { PlayerLaunchStore.get(it) }?.forcedPlaybackEngine
+        } else {
+            null
+        }
         autoFetchedAddonSubtitlesForKey = null
     }
 
