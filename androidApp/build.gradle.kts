@@ -74,7 +74,7 @@ android {
         versionCode = releaseAppVersionCode
         versionName = releaseAppVersionName
         // Optional: build only some CPU types, e.g. -Pnuvio.android.abis=arm64-v8a (debug builds only).
-        providers.gradleProperty("nuvio.android.abis").orNull?.let { list ->
+        providers.gradleProperty("nuvio.android.abis").orNull?.takeUnless { buildsReleaseApks }?.let { list ->
             ndk {
                 abiFilters += list.split(",").map(String::trim).filter(String::isNotEmpty)
             }
@@ -142,7 +142,13 @@ android {
         abi {
             isEnable = buildsReleaseApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include(
+                *(
+                    providers.gradleProperty("nuvio.android.abis").orNull
+                        ?.split(",")?.map(String::trim)?.filter(String::isNotEmpty)?.toTypedArray()
+                        ?: arrayOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+                    ),
+            )
             isUniversalApk = false
         }
     }
