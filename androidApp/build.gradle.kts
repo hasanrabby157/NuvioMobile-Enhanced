@@ -51,6 +51,12 @@ val buildsReleaseApks = requestedTaskNames.any {
     it.startsWith("assemble", ignoreCase = true) && it.endsWith("Release", ignoreCase = true)
 }
 
+// Release builds would download a helper that only improves Compose crash-trace names. It is
+// not available for this Kotlin version, so it is switched off. App speed and size are unaffected.
+composeCompiler {
+    includeComposeMappingFile.set(false)
+}
+
 android {
     namespace = "com.nuvio.android"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -117,6 +123,12 @@ android {
             keepDebugSymbols += "**/libnuvio_usenet.so"
             // Audio Sync uses the JNI API; these unused native APIs duplicate runtime code.
             excludes += listOf("lib/*/libsherpa-onnx-c-api.so", "lib/*/libsherpa-onnx-cxx-api.so")
+            // Left out to keep the app small: the Audio Sync speech engine and the Usenet engine.
+            excludes += listOf(
+                "lib/*/libonnxruntime.so",
+                "lib/*/libsherpa-onnx-jni.so",
+                "lib/*/libnuvio_usenet.so",
+            )
             pickFirsts += listOf(
                 "lib/*/libc++_shared.so",
                 "lib/*/libavcodec.so",
