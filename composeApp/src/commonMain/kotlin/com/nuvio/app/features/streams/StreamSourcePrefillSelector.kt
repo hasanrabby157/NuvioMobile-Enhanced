@@ -1,6 +1,7 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.features.downloads.p2pDownloadUrlOrNull
+import com.nuvio.app.features.downloads.sizeFromText
 
 import com.nuvio.app.features.debrid.DebridStreamFacts
 import com.nuvio.app.features.debrid.DebridStreamMetadata
@@ -85,6 +86,7 @@ internal object StreamSourcePrefillSelector {
     fun sizeBytes(stream: StreamItem): Long? =
         stream.clientResolve?.stream?.raw?.size?.takeIf(::isPlausibleFileSize)
             ?: stream.behaviorHints.videoSize?.takeIf(::isPlausibleFileSize)
+            ?: stream.sizeFromText()?.takeIf(::isPlausibleFileSize)
 }
 
 fun StreamItem.isResolverDependent(): Boolean =

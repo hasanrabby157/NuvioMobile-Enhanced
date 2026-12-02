@@ -1,5 +1,9 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.features.player.AndroidPlaybackEngine
+import com.nuvio.app.features.player.PlayerEngineOverrideRequest
+import com.nuvio.app.isIos
+
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -36,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
@@ -395,6 +400,15 @@ fun StreamsScreen(
             stream = streamActionsTarget,
             externalPlayerEnabled = playerSettings.externalPlayerEnabled,
             onDismiss = { streamActionsTarget = null },
+            onOpenWithLibmpv = { stream ->
+                PlayerEngineOverrideRequest.arm(AndroidPlaybackEngine.Libmpv)
+                onStreamActionOpen(
+                    stream,
+                    false,
+                    effectiveResumePositionMs,
+                    effectiveResumeProgressFraction,
+                )
+            },
             onCopyLink = { stream ->
                 val directUrl = stream.playableDirectUrl ?: stream.externalOpenUrl
                 if (!directUrl.isNullOrBlank()) {
@@ -431,6 +445,7 @@ fun StreamsScreen(
             },
             onDownload = startStreamDownload,
             onOpen = { stream, openExternally ->
+                PlayerEngineOverrideRequest.clear()
                 onStreamActionOpen(
                     stream,
                     openExternally,
@@ -1039,6 +1054,7 @@ private fun LazyListScope.streamSection(
                 currentLabel = if (isDownloaded) stringResource(Res.string.provider_downloaded) else null,
                 outlined = isDownloaded,
                 onClick = {
+                    PlayerEngineOverrideRequest.clear()
                     if (isSelectable || isDownloaded) {
                         onStreamSelected(stream, resumePositionMs, resumeProgressFraction)
                     } else if (isUnsupportedTorrentStream) {
@@ -1260,6 +1276,7 @@ private fun StreamActionsSheet(
     stream: StreamItem?,
     externalPlayerEnabled: Boolean,
     onDismiss: () -> Unit,
+    onOpenWithLibmpv: (StreamItem) -> Unit,
     onCopyLink: (StreamItem) -> Unit,
     onDownload: (StreamItem) -> Unit,
     onOpen: (StreamItem, openExternally: Boolean) -> Unit,
@@ -1355,6 +1372,18 @@ private fun StreamActionsSheet(
                     }
                 },
             )
+            if (!isIos) {
+                NuvioBottomSheetActionRow(
+                    icon = Icons.Rounded.PlayCircle,
+                    title = "Open with libmpv",
+                    onClick = {
+                        onOpenWithLibmpv(stream)
+                        coroutineScope.launch {
+                            dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
+                        }
+                    },
+                )
+            }
             if (!stream.isLocalDownload) {
                 NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.Download,
