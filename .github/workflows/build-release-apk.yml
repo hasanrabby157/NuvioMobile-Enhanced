@@ -61,6 +61,24 @@ jobs:
       - name: Build fullRelease APK
         run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore -Pnuvio.android.abis=arm64-v8a --stacktrace
 
+      - name: APK size report
+        run: |
+          apk=$(ls androidApp/build/outputs/apk/full/release/*.apk | head -1)
+          {
+            echo "### APK size report"
+            echo "File: $(basename "$apk") - $(du -h "$apk" | cut -f1)"
+            echo
+            echo "#### Biggest files (compressed bytes)"
+            echo '```'
+            unzip -lv "$apk" | awk 'NR>3 && NF>=8 {printf "%10d  %s\n", $3, $8}' | sort -nr | head -30
+            echo '```'
+            echo
+            echo "#### Totals by folder (compressed bytes)"
+            echo '```'
+            unzip -lv "$apk" | awk 'NR>3 && NF>=8 {n=split($8,p,"/"); d=(n>1)?p[1]:"(root)"; t[d]+=$3} END {for (d in t) printf "%10d  %s\n", t[d], d}' | sort -nr
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Upload release APK
         uses: actions/upload-artifact@v7
         with:
