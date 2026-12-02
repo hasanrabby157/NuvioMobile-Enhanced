@@ -2485,6 +2485,7 @@ private class NuvioLibmpvView(
             mpv.setOptionString("glsl-shaders", animeShaderPaths.joinToString(":")).logIfMpvError("glsl-shaders")
         }
         mpv.setOptionString("sub-ass-override", "no")
+        mpv.setOptionString("sub-font", "Roboto").logIfMpvError("sub-font")
         mpv.setPropertyBoolean("keep-open", true)
         mpv.setPropertyBoolean("input-default-bindings", true)
         mpv.setPropertyBoolean("audio-fallback-to-null", true)
