@@ -814,6 +814,37 @@ internal fun SmartStreamPreferencesSheet(onDismiss: () -> Unit) {
                 }
             }
         }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Stream card style")
+            GroupCard {
+                StreamCardStyle.entries.forEachIndexed { index, option ->
+                    if (index > 0) GroupDivider()
+                    val isSelected = option == settings.cardStyle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable { SmartStreamSettingsRepository.update { it.copy(cardStyle = option) } }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary,
+                            )
+                            Text(text = option.description, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        }
+                        if (isSelected) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
         GroupCard {
             SettingSegmentRow(title = stringResource(Res.string.smart_streams_highest_resolution)) {
                 Segmented(

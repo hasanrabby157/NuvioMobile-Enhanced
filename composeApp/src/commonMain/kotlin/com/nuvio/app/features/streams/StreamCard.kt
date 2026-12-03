@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.SkeletonBlock
 import com.nuvio.app.features.debrid.DebridProviders
 import androidx.compose.ui.graphics.compositeOver
@@ -76,6 +77,8 @@ internal fun StreamCard(
     compact: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
+    val cardStyle = SmartStreamSettingsRepository.state.collectAsStateWithLifecycle().value.cardStyle
+    val shownStream = remember(stream, cardStyle) { stream.withCardStyle(cardStyle) }
     val cardShape = RoundedCornerShape(12.dp)
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
     val labelBadges = stream.badges.filter { it.isLabelBadge() }
@@ -139,7 +142,7 @@ internal fun StreamCard(
             }
 
             StreamNameWithInstantService(
-                stream = stream,
+                stream = shownStream,
                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
             ) {
                 if (isCurrent && !currentLabel.isNullOrBlank()) {
@@ -159,7 +162,7 @@ internal fun StreamCard(
                 }
             }
 
-            val subtitle = stream.streamSubtitle
+            val subtitle = shownStream.streamSubtitle
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
