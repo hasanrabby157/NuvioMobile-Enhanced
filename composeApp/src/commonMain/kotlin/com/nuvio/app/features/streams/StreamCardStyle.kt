@@ -127,7 +127,7 @@ internal object StreamCardStyler {
             group = group,
             seeders = seedersRegex.find(raw)?.groupValues?.get(1),
             instant = info.instant == SmartInstant.YES,
-            provider = stream.displayAddonName(),
+            provider = if (stream.addonId == DOWNLOADED_ADDON_ID) "Downloaded" else stream.addonName,
         )
     }
 
