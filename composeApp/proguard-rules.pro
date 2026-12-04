@@ -71,3 +71,8 @@
 # Audio Sync speech recognition uses JNI to read configuration fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep interface com.k2fsa.sherpa.onnx.** { *; }
+
+# In-app web browser: keep the methods pages call through the JavaScript bridge.
+-keepclassmembers class com.nuvio.app.features.webbrowser.MediaBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
