@@ -201,15 +201,31 @@ actual fun PlatformPlayerSurface(
     }
     val surfaceOnControllerReady: (PlayerEngineController) -> Unit =
         if (castBridge != null) castBridge::onLocalControllerReady else onControllerReady
-    val surfaceOnSnapshot: (PlayerPlaybackSnapshot) -> Unit =
+    var playbackStarted by remember(playerSourceKey) { mutableStateOf(false) }
+    val baseOnSnapshot: (PlayerPlaybackSnapshot) -> Unit =
         if (castBridge != null) castBridge::onLocalSnapshot else onSnapshot
+    val surfaceOnSnapshot: (PlayerPlaybackSnapshot) -> Unit = { snapshot ->
+        if (!playbackStarted && (snapshot.isPlaying || snapshot.videoWidth > 0)) playbackStarted = true
+        baseOnSnapshot(snapshot)
+    }
     val surfaceOnError: (String?) -> Unit = { message ->
         if (message == null || castBridge?.isCasting != true) onError(message)
     }
 
     val requestedEngine = playbackEngine ?: playerSettings.androidPlaybackEngine
-    val activeEngine by remember(playerSourceKey, requestedEngine) {
+    var activeEngine by remember(playerSourceKey, requestedEngine) {
         mutableStateOf(requestedEngine.initialAndroidEngine())
+    }
+    LaunchedEffect(activeEngine, playbackStarted, playerSourceKey) {
+        if (
+            activeEngine == ResolvedAndroidPlaybackEngine.ExoPlayer &&
+            !playbackStarted &&
+            requestedEngine == AndroidPlaybackEngine.Auto
+        ) {
+            delay(15_000L)
+            InAppLogger.warn("Player/Android", "ExoPlayer did not start within 15s; switching this stream to libmpv")
+            activeEngine = ResolvedAndroidPlaybackEngine.Libmpv
+        }
     }
 
     LaunchedEffect(activeEngine, playerSourceKey, requestedEngine) {
@@ -2485,7 +2501,6 @@ private class NuvioLibmpvView(
             mpv.setOptionString("glsl-shaders", animeShaderPaths.joinToString(":")).logIfMpvError("glsl-shaders")
         }
         mpv.setOptionString("sub-ass-override", "no")
-        mpv.setOptionString("sub-font", "Roboto").logIfMpvError("sub-font")
         mpv.setPropertyBoolean("keep-open", true)
         mpv.setPropertyBoolean("input-default-bindings", true)
         mpv.setPropertyBoolean("audio-fallback-to-null", true)
