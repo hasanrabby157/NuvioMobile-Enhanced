@@ -208,9 +208,6 @@ actual fun PlatformPlayerSurface(
         if (!playbackStarted && (snapshot.isPlaying || snapshot.videoWidth > 0)) playbackStarted = true
         baseOnSnapshot(snapshot)
     }
-    val surfaceOnError: (String?) -> Unit = { message ->
-        if (message == null || castBridge?.isCasting != true) onError(message)
-    }
 
     val requestedEngine = playbackEngine ?: playerSettings.androidPlaybackEngine
     var activeEngine by remember(playerSourceKey, requestedEngine) {
@@ -220,11 +217,25 @@ actual fun PlatformPlayerSurface(
         if (
             activeEngine == ResolvedAndroidPlaybackEngine.ExoPlayer &&
             !playbackStarted &&
-            requestedEngine == AndroidPlaybackEngine.Auto
+            playerSettings.androidPlaybackEngine == AndroidPlaybackEngine.Auto
         ) {
             delay(15_000L)
             InAppLogger.warn("Player/Android", "ExoPlayer did not start within 15s; switching this stream to libmpv")
             activeEngine = ResolvedAndroidPlaybackEngine.Libmpv
+        }
+    }
+
+    val surfaceOnError: (String?) -> Unit = { message ->
+        if (
+            message != null &&
+            activeEngine == ResolvedAndroidPlaybackEngine.ExoPlayer &&
+            !playbackStarted &&
+            playerSettings.androidPlaybackEngine == AndroidPlaybackEngine.Auto
+        ) {
+            InAppLogger.warn("Player/Android", "ExoPlayer failed before playback started; switching this stream to libmpv")
+            activeEngine = ResolvedAndroidPlaybackEngine.Libmpv
+        } else if (message == null || castBridge?.isCasting != true) {
+            onError(message)
         }
     }
 
