@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
+import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
@@ -288,6 +289,7 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
         return
     }
     val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
+    val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
     val currentPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
     flushWatchProgress()
     stopActiveP2pStream()
@@ -321,8 +323,10 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
     if (!leavingPlaceholder) {
-        activeInitialPositionMs = currentPositionMs
-        activeInitialProgressFraction = null
+        if (!leavingPlaceholder) {
+            activeInitialPositionMs = currentPositionMs
+            activeInitialProgressFraction = null
+        }
     }
     showSourcesPanel = false
     controlsVisible = true
@@ -498,6 +502,7 @@ internal fun PlayerScreenRuntime.switchToSource(
         return
     }
     val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
+    val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
     val currentPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
     flushWatchProgress()
     stopActiveP2pStream()
@@ -526,8 +531,10 @@ internal fun PlayerScreenRuntime.switchToSource(
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
     if (!leavingPlaceholder) {
-        activeInitialPositionMs = currentPositionMs
-        activeInitialProgressFraction = null
+        if (!leavingPlaceholder) {
+            activeInitialPositionMs = currentPositionMs
+            activeInitialProgressFraction = null
+        }
     }
     showSourcesPanel = false
     controlsVisible = true
