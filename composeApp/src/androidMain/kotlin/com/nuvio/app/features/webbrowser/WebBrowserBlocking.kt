@@ -35,6 +35,19 @@ internal object WebBrowserBlocking {
         return keyA != null && keyA == keyB
     }
 
+    // Words that mark ad and popunder requests from other sites. Only used for third-party requests.
+    private val adPattern = Regex(
+        """(^|[/._\-?&=])(ads?|adserver|adsystem|adserve|adverts?|advertising|popunder|popads?|clickunder|pagead|prebid|doubleclick|adsbygoogle|aclk)([/._\-?&=]|$)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun looksLikeAd(url: String, pageUrl: String?): Boolean {
+        if (pageUrl != null && isSameSite(url, pageUrl)) return false
+        val host = hostOf(url) ?: return false
+        val rest = url.substringAfter(host, "")
+        return adPattern.containsMatchIn(host) || adPattern.containsMatchIn(rest)
+    }
+
     fun isAdHost(url: String): Boolean {
         val host = hostOf(url) ?: return false
         return adHosts.any { host == it || host.endsWith(".$it") }
@@ -55,6 +68,49 @@ internal object WebBrowserBlocking {
   var s=document.createElement('style'); s.id=id;
   s.textContent='ins.adsbygoogle,.adsbygoogle,iframe[src*="doubleclick"],iframe[src*="googlesyndication"],iframe[id^="google_ads"],div[id^="google_ads"],[id^="div-gpt-ad"],.ad-banner,.ad-container,.adsbox,div[class*="popunder"]{display:none!important}';
   (document.head||document.documentElement).appendChild(s);
+})();
+"""
+
+    /** Stops notification prompts and removes ad overlays and click-hijack links drawn on top of the page. */
+    val overlayKillerScript = """
+(function(){
+  if(window.__nuvioOverlay) return; window.__nuvioOverlay=true;
+  try{
+    Object.defineProperty(window,'Notification',{value:{permission:'denied',requestPermission:function(){return Promise.resolve('denied');}},configurable:true});
+  }catch(e){}
+  var bait=/(over\s*18|are you 18|click\s*["']?allow|allow to (view|continue|watch)|enable notifications|not a robot|human verification)/i;
+  function foreign(u){ try{ return !!u && new URL(u,location.href).host!==location.host; }catch(e){ return false; } }
+  function scan(){
+    if(!document.body) return;
+    var vw=innerWidth, vh=innerHeight;
+    var all=document.body.querySelectorAll('div,section,aside,a');
+    for(var i=0;i<all.length;i++){
+      var el=all[i], cs;
+      try{ cs=getComputedStyle(el); }catch(e){ continue; }
+      if(cs.position!=='fixed') continue;
+      var z=parseInt(cs.zIndex,10);
+      if(isNaN(z)||z<1000) continue;
+      var r=el.getBoundingClientRect();
+      if(r.width*r.height < vw*vh*0.10) continue;
+      if(el.querySelector('video,iframe,form,input,textarea,select')) continue;
+      var bad=false;
+      if(el.tagName==='A' && foreign(el.href)) bad=true;
+      if(!bad && bait.test((el.innerText||'').slice(0,400))) bad=true;
+      if(!bad){
+        var nodes=el.querySelectorAll('a[href],img[src]');
+        for(var j=0;j<nodes.length&&!bad;j++){ bad=foreign(nodes[j].getAttribute('href')||nodes[j].getAttribute('src')); }
+      }
+      if(bad){ try{ el.remove(); }catch(e){} }
+    }
+  }
+  setInterval(scan,1000); scan();
+})();
+"""
+
+    /** Runs before the page's own scripts: makes the page see a Chrome-like browser. */
+    val documentStartScript = """
+(function(){
+  try{ if(!window.chrome){ window.chrome={runtime:{},app:{isInstalled:false}}; } }catch(e){}
 })();
 """
 

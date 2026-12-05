@@ -7,11 +7,8 @@ import org.json.JSONObject
 
 internal data class SavedWebApp(val name: String, val url: String)
 
-internal enum class RedirectMode { Block, Ask, Allow }
-
 internal data class WebBrowserSettings(
-    val redirectMode: RedirectMode = RedirectMode.Block,
-    val askBeforePopups: Boolean = true,
+    val allowRedirects: Boolean = false,
     val adBlock: Boolean = true,
     val hideAdPlaceholders: Boolean = true,
     val blockDialogs: Boolean = true,
@@ -20,6 +17,8 @@ internal data class WebBrowserSettings(
     val mediaSniffer: Boolean = true,
     val showPlayInNuvio: Boolean = true,
     val desktopUserAgent: Boolean = false,
+    /** 0 means automatic; otherwise the page is shown at this percent so wide pages fit. */
+    val pageZoomPercent: Int = 0,
 )
 
 internal class WebBrowserStore(context: Context) {
@@ -47,8 +46,7 @@ internal class WebBrowserStore(context: Context) {
     fun loadSettings(): WebBrowserSettings {
         val defaults = WebBrowserSettings()
         return WebBrowserSettings(
-            redirectMode = RedirectMode.entries.getOrNull(prefs.getInt("redirect_mode", 0)) ?: RedirectMode.Block,
-            askBeforePopups = prefs.getBoolean("ask_popups", defaults.askBeforePopups),
+            allowRedirects = prefs.getBoolean("allow_redirects", defaults.allowRedirects),
             adBlock = prefs.getBoolean("ad_block", defaults.adBlock),
             hideAdPlaceholders = prefs.getBoolean("hide_ads", defaults.hideAdPlaceholders),
             blockDialogs = prefs.getBoolean("block_dialogs", defaults.blockDialogs),
@@ -57,13 +55,13 @@ internal class WebBrowserStore(context: Context) {
             mediaSniffer = prefs.getBoolean("sniffer", defaults.mediaSniffer),
             showPlayInNuvio = prefs.getBoolean("show_play", defaults.showPlayInNuvio),
             desktopUserAgent = prefs.getBoolean("desktop_ua", defaults.desktopUserAgent),
+            pageZoomPercent = prefs.getInt("page_zoom", defaults.pageZoomPercent),
         )
     }
 
     fun saveSettings(settings: WebBrowserSettings) {
         prefs.edit()
-            .putInt("redirect_mode", settings.redirectMode.ordinal)
-            .putBoolean("ask_popups", settings.askBeforePopups)
+            .putBoolean("allow_redirects", settings.allowRedirects)
             .putBoolean("ad_block", settings.adBlock)
             .putBoolean("hide_ads", settings.hideAdPlaceholders)
             .putBoolean("block_dialogs", settings.blockDialogs)
@@ -72,6 +70,7 @@ internal class WebBrowserStore(context: Context) {
             .putBoolean("sniffer", settings.mediaSniffer)
             .putBoolean("show_play", settings.showPlayInNuvio)
             .putBoolean("desktop_ua", settings.desktopUserAgent)
+            .putInt("page_zoom", settings.pageZoomPercent)
             .apply()
     }
 }

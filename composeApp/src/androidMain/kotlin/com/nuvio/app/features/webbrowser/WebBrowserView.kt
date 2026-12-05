@@ -21,6 +21,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.ConsoleMessage
+import android.webkit.WebResourceError
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.nuvio.app.core.logging.InAppLogger
 import java.io.ByteArrayInputStream
 
 internal const val ChromeMobileUserAgent =
@@ -36,12 +42,29 @@ internal class WebBrowserCallbacks(
     val onProgress: (Int) -> Unit,
     val onMediaFound: (String) -> Unit,
     val onPageStarted: () -> Unit,
-    val onAskNavigation: (url: String, popup: Boolean, allow: () -> Unit) -> Unit,
+    val onBlocked: (host: String) -> Unit,
     val onShowCustomView: (View, WebChromeClient.CustomViewCallback) -> Unit,
     val onHideCustomView: () -> Unit,
 )
 
 private val mainHandler = Handler(Looper.getMainLooper())
+
+@Volatile
+private var filterPageUrl: String? = null
+
+private var logBudget = 0
+
+private fun shortUrl(url: String): String {
+    val host = WebBrowserBlocking.hostOf(url) ?: return url.take(100)
+    val rest = url.substringAfter(host, "").substringBefore('#')
+    return (host + rest).take(120)
+}
+
+private fun logPage(message: String) {
+    if (logBudget <= 0) return
+    logBudget -= 1
+    InAppLogger.info("WebBrowser", message)
+}
 
 /** Receives video addresses the page scripts spot (fetch, XHR and <video> sources). */
 internal class MediaBridge(private val onUrl: (String) -> Unit) {
@@ -75,34 +98,28 @@ internal fun createBrowserWebView(
         }
     }
 
-    /** Decide what to do with a navigation the page started on its own. Returns true when handled here. */
+    /** Decide what to do with a navigation the page started. Returns true when it is blocked here. */
     fun gateNavigation(url: String, mainFrame: Boolean, userInitiated: Boolean, isRedirect: Boolean): Boolean {
         val settings = settingsProvider()
-        if (settings.adBlock && WebBrowserBlocking.isAdHost(url)) return true
-        val isWeb = url.startsWith("http://", true) || url.startsWith("https://", true)
-        if (!isWeb) {
-            // app hand-offs such as intent:// or market://
-            if (userInitiated) {
-                openExternally(url)
-                return true
-            }
-            when (settings.redirectMode) {
-                RedirectMode.Block -> Unit
-                RedirectMode.Ask -> callbacks.onAskNavigation(url, false) { openExternally(url) }
-                RedirectMode.Allow -> openExternally(url)
-            }
+        val host = WebBrowserBlocking.hostOf(url) ?: url.substringBefore(':')
+        if (settings.adBlock && WebBrowserBlocking.isAdHost(url)) {
+            callbacks.onBlocked(host)
             return true
         }
-        if (!mainFrame || userInitiated || isRedirect) return false
-        if (WebBrowserBlocking.isSameSite(url, webView.url)) return false
-        return when (settings.redirectMode) {
-            RedirectMode.Allow -> false
-            RedirectMode.Block -> true
-            RedirectMode.Ask -> {
-                callbacks.onAskNavigation(url, false) { webView.loadUrl(url) }
-                true
-            }
+        val isWeb = url.startsWith("http://", true) || url.startsWith("https://", true)
+        val isInternal = listOf("about:", "data:", "blob:", "javascript:").any { url.startsWith(it, true) }
+        if (isInternal) return false
+        if (!isWeb) {
+            // App hand-offs such as intent:// or market:// never open another app unless redirects are allowed.
+            if (settings.allowRedirects && userInitiated) openExternally(url) else callbacks.onBlocked(host)
+            return true
         }
+        if (!mainFrame || isRedirect || settings.allowRedirects) return false
+        val current = webView.url ?: return false
+        if (WebBrowserBlocking.isSameSite(url, current)) return false
+        // A different site taking over the page, even right after a tap, is an ad hijack.
+        callbacks.onBlocked(host)
+        return true
     }
 
     webView = WebView(context)
@@ -113,8 +130,23 @@ internal fun createBrowserWebView(
         settings.javaScriptCanOpenWindowsAutomatically = false
         settings.setSupportMultipleWindows(true)
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        settings.loadWithOverviewMode = true
+        settings.loadWithOverviewMode = false
         settings.useWideViewPort = true
+        settings.textZoom = 100
+        settings.setSupportZoom(true)
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
+        setInitialScale(settingsProvider().pageZoomPercent)
+        runCatching {
+            // Do not tell sites this is an app: many hide images and players from "X-Requested-With" clients.
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+            }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavascript(this, WebBrowserBlocking.documentStartScript, setOf("*"))
+                WebViewCompat.addDocumentStartJavascript(this, WebBrowserBlocking.mediaHookScript, setOf("*"))
+            }
+        }
         settings.userAgentString =
             if (settingsProvider().desktopUserAgent) ChromeDesktopUserAgent else ChromeMobileUserAgent
         CookieManager.getInstance().setAcceptCookie(true)
@@ -128,7 +160,9 @@ internal fun createBrowserWebView(
         }
 
         addJavascriptInterface(
-            MediaBridge { url -> mainHandler.post { callbacks.onMediaFound(url) } },
+            MediaBridge { url ->
+                if (settingsProvider().mediaSniffer) mainHandler.post { callbacks.onMediaFound(url) }
+            },
             "NuvioBrowser",
         )
 
@@ -144,7 +178,10 @@ internal fun createBrowserWebView(
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url.toString()
                 val settings = settingsProvider()
-                if (settings.adBlock && WebBrowserBlocking.isAdHost(url)) {
+                if (settings.adBlock &&
+                    (WebBrowserBlocking.isAdHost(url) || WebBrowserBlocking.looksLikeAd(url, filterPageUrl))
+                ) {
+                    mainHandler.post { logPage("blocked ad request " + shortUrl(url)) }
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 if (settings.mediaSniffer && WebBrowserBlocking.isMediaUrl(url)) {
@@ -153,22 +190,50 @@ internal fun createBrowserWebView(
                 return null
             }
 
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: WebResourceResponse,
+            ) {
+                if (errorResponse.statusCode >= 400) {
+                    val kind = if (request.isForMainFrame) "page" else "resource"
+                    logPage("HTTP " + errorResponse.statusCode + " " + kind + " " + shortUrl(request.url.toString()))
+                }
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                logPage("load error " + error.errorCode + " " + shortUrl(request.url.toString()))
+            }
+
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                filterPageUrl = url
+                logBudget = 60
                 callbacks.onPageStarted()
                 callbacks.onPageChanged(url, view.title)
                 val settings = settingsProvider()
+                if (settings.hideAdPlaceholders) view.evaluateJavascript(WebBrowserBlocking.overlayKillerScript, null)
                 if (settings.mediaSniffer) view.evaluateJavascript(WebBrowserBlocking.mediaHookScript, null)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 callbacks.onPageChanged(url, view.title)
                 val settings = settingsProvider()
-                if (settings.hideAdPlaceholders) view.evaluateJavascript(WebBrowserBlocking.hideAdsScript, null)
+                if (settings.hideAdPlaceholders) {
+                    view.evaluateJavascript(WebBrowserBlocking.hideAdsScript, null)
+                    view.evaluateJavascript(WebBrowserBlocking.overlayKillerScript, null)
+                }
                 if (settings.mediaSniffer) view.evaluateJavascript(WebBrowserBlocking.mediaHookScript, null)
             }
         }
 
         webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    logPage("page script error: " + message.message().take(160))
+                }
+                return true
+            }
+
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 callbacks.onProgress(newProgress)
             }
@@ -203,11 +268,12 @@ internal fun createBrowserWebView(
                     mainHandler.post {
                         temp.stopLoading()
                         temp.destroy()
-                        if (settings.adBlock && WebBrowserBlocking.isAdHost(url)) return@post
+                        val adHost = settings.adBlock && WebBrowserBlocking.isAdHost(url)
+                        val sameSite = WebBrowserBlocking.isSameSite(url, webView.url)
                         when {
-                            WebBrowserBlocking.isSameSite(url, webView.url) -> webView.loadUrl(url)
-                            settings.askBeforePopups -> callbacks.onAskNavigation(url, true) { webView.loadUrl(url) }
-                            else -> Unit
+                            adHost -> callbacks.onBlocked(WebBrowserBlocking.hostOf(url) ?: url)
+                            sameSite || settings.allowRedirects -> webView.loadUrl(url)
+                            else -> callbacks.onBlocked(WebBrowserBlocking.hostOf(url) ?: url)
                         }
                     }
                 }

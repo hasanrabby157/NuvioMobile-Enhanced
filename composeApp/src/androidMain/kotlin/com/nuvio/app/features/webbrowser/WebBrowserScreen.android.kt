@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.widget.FrameLayout
@@ -88,8 +89,6 @@ import com.nuvio.app.core.ui.PlatformBackHandler
 import java.net.URI
 
 actual fun isWebBrowserSupported(): Boolean = true
-
-private class PendingNavigation(val url: String, val popup: Boolean, val allow: () -> Unit)
 
 private fun Context.findActivity(): Activity? {
     var current: Context? = this
@@ -356,7 +355,7 @@ private fun BrowserPage(
     val mediaUrls = remember { mutableStateListOf<String>() }
     var customView by remember { mutableStateOf<View?>(null) }
     var customCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
-    var pending by remember { mutableStateOf<PendingNavigation?>(null) }
+    var lastBlockToast by remember { mutableStateOf(0L) }
     var showMediaPicker by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var savedOrientation by remember { mutableIntStateOf(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) }
@@ -375,7 +374,13 @@ private fun BrowserPage(
                     if (url !in mediaUrls && mediaUrls.size < 30) mediaUrls.add(url)
                 },
                 onPageStarted = { mediaUrls.clear() },
-                onAskNavigation = { url, popup, allow -> pending = PendingNavigation(url, popup, allow) },
+                onBlocked = { host ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastBlockToast > 2500L) {
+                        lastBlockToast = now
+                        Toast.makeText(context, "Blocked: $host", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onShowCustomView = { view, callback ->
                     customView = view
                     customCallback = callback
@@ -396,6 +401,16 @@ private fun BrowserPage(
         } else {
             webView.settings.userAgentString =
                 if (settings.desktopUserAgent) ChromeDesktopUserAgent else ChromeMobileUserAgent
+            webView.reload()
+        }
+    }
+
+    var firstZoomPass by remember { mutableStateOf(true) }
+    LaunchedEffect(settings.pageZoomPercent) {
+        if (firstZoomPass) {
+            firstZoomPass = false
+        } else {
+            webView.setInitialScale(settings.pageZoomPercent)
             webView.reload()
         }
     }
@@ -576,28 +591,6 @@ private fun BrowserPage(
         }
     }
 
-    pending?.let { request ->
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text(if (request.popup) "Open popup?" else "Open link?") },
-            text = {
-                Text(
-                    text = request.url,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pending = null
-                    request.allow()
-                }) { Text("Open") }
-            },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Block") } },
-        )
-    }
-
     if (showMediaPicker) {
         AlertDialog(
             onDismissRequest = { showMediaPicker = false },
@@ -657,27 +650,13 @@ private fun BrowserSettingsDialog(
                 Text("Browser settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    Text("Automatic page and app redirects", style = MaterialTheme.typography.bodyLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                        listOf(
-                            RedirectMode.Block to "Always block",
-                            RedirectMode.Ask to "Ask",
-                            RedirectMode.Allow to "Allow",
-                        ).forEach { (mode, label) ->
-                            FilterChip(
-                                selected = settings.redirectMode == mode,
-                                onClick = { onChange(settings.copy(redirectMode = mode)) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                    SettingSwitch("Ask before cross-site popups", settings.askBeforePopups) {
-                        onChange(settings.copy(askBeforePopups = it))
+                    SettingSwitch("Allow automatic redirects to other sites", settings.allowRedirects) {
+                        onChange(settings.copy(allowRedirects = it))
                     }
                     SettingSwitch("Ad blocking (known ad and popup hosts)", settings.adBlock) {
                         onChange(settings.copy(adBlock = it))
                     }
-                    SettingSwitch("Hide ad placeholders", settings.hideAdPlaceholders) {
+                    SettingSwitch("Hide ad placeholders and overlay popups", settings.hideAdPlaceholders) {
                         onChange(settings.copy(hideAdPlaceholders = it))
                     }
                     SettingSwitch("Block promotional alerts and confirm dialogs", settings.blockDialogs) {
@@ -697,6 +676,20 @@ private fun BrowserSettingsDialog(
                     }
                     SettingSwitch("Request desktop site", settings.desktopUserAgent) {
                         onChange(settings.copy(desktopUserAgent = it))
+                    }
+                    Text(
+                        "Page zoom (zoom out if a page does not fit the screen)",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                        listOf(0 to "Auto", 90 to "90%", 80 to "80%", 70 to "70%").forEach { (percent, label) ->
+                            FilterChip(
+                                selected = settings.pageZoomPercent == percent,
+                                onClick = { onChange(settings.copy(pageZoomPercent = percent)) },
+                                label = { Text(label) },
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
