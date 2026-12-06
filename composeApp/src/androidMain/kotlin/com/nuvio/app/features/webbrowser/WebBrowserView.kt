@@ -143,8 +143,8 @@ internal fun createBrowserWebView(
                 WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
             }
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavascript(this, WebBrowserBlocking.documentStartScript, setOf("*"))
-                WebViewCompat.addDocumentStartJavascript(this, WebBrowserBlocking.mediaHookScript, setOf("*"))
+                WebViewCompat.addDocumentStartJavaScript(this, WebBrowserBlocking.documentStartScript, setOf("*"))
+                WebViewCompat.addDocumentStartJavaScript(this, WebBrowserBlocking.mediaHookScript, setOf("*"))
             }
         }
         settings.userAgentString =
