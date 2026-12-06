@@ -399,8 +399,7 @@ private fun BrowserPage(
         if (firstUaPass) {
             firstUaPass = false
         } else {
-            webView.settings.userAgentString =
-                if (settings.desktopUserAgent) ChromeDesktopUserAgent else ChromeMobileUserAgent
+            applyChromeIdentity(webView, settings.desktopUserAgent)
             webView.reload()
         }
     }

@@ -23,6 +23,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.ConsoleMessage
 import android.webkit.WebResourceError
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -35,6 +36,44 @@ internal const val ChromeMobileUserAgent =
 internal const val ChromeDesktopUserAgent =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/124.0.0.0 Safari/537.36"
+
+/** Major version of the Chrome engine inside this phone's Android System WebView. */
+private fun installedChromeMajor(context: Context): String =
+    runCatching {
+        WebViewCompat.getCurrentWebViewPackage(context)?.versionName?.substringBefore('.')
+    }.getOrNull()?.takeIf { it.isNotBlank() && it.all(Char::isDigit) } ?: "124"
+
+/**
+ * Makes the page see a normal Chrome: the User-Agent text matches the real engine version and the
+ * hidden client-hint headers (Sec-CH-UA) say "Google Chrome" instead of "Android WebView".
+ */
+internal fun applyChromeIdentity(webView: WebView, desktop: Boolean) {
+    val major = installedChromeMajor(webView.context)
+    val template = if (desktop) ChromeDesktopUserAgent else ChromeMobileUserAgent
+    webView.settings.userAgentString = template.replace("Chrome/124.0.0.0", "Chrome/$major.0.0.0")
+    runCatching {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            val full = "$major.0.0.0"
+            val brands = listOf(
+                UserAgentMetadata.BrandVersion.Builder()
+                    .setBrand("Not)A;Brand").setMajorVersion("99").setFullVersion("99.0.0.0").build(),
+                UserAgentMetadata.BrandVersion.Builder()
+                    .setBrand("Google Chrome").setMajorVersion(major).setFullVersion(full).build(),
+                UserAgentMetadata.BrandVersion.Builder()
+                    .setBrand("Chromium").setMajorVersion(major).setFullVersion(full).build(),
+            )
+            val metadata = UserAgentMetadata.Builder()
+                .setBrandVersionList(brands)
+                .setFullVersion(full)
+                .setPlatform(if (desktop) "Linux" else "Android")
+                .setPlatformVersion(if (desktop) "6.5.0" else "14.0.0")
+                .setMobile(!desktop)
+                .setModel(if (desktop) "" else "Pixel 8")
+                .build()
+            WebSettingsCompat.setUserAgentMetadata(webView.settings, metadata)
+        }
+    }
+}
 
 /** What the WebView reports back to the Compose screen. All callbacks run on the main thread. */
 internal class WebBrowserCallbacks(
@@ -147,8 +186,7 @@ internal fun createBrowserWebView(
                 WebViewCompat.addDocumentStartJavaScript(this, WebBrowserBlocking.mediaHookScript, setOf("*"))
             }
         }
-        settings.userAgentString =
-            if (settingsProvider().desktopUserAgent) ChromeDesktopUserAgent else ChromeMobileUserAgent
+        applyChromeIdentity(this, settingsProvider().desktopUserAgent)
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
@@ -202,7 +240,10 @@ internal fun createBrowserWebView(
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                logPage("load error " + error.errorCode + " " + shortUrl(request.url.toString()))
+                logPage(
+                    "load error " + error.errorCode + " " + error.description + " " +
+                        shortUrl(request.url.toString()),
+                )
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -229,7 +270,7 @@ internal fun createBrowserWebView(
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    logPage("page script error: " + message.message().take(160))
+                    logPage("page script error: " + message.message().take(420))
                 }
                 return true
             }
