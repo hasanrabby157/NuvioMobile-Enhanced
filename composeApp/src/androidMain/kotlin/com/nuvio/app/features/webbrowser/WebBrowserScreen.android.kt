@@ -390,7 +390,28 @@ private fun BrowserPage(
                     customCallback = null
                 },
             ),
-        ).also { it.loadUrl(startUrl) }
+        )
+    }
+
+    // Start loading only once the view has a real size. Loading earlier makes the page start with a
+    // 0-height viewport, which breaks vh-based layouts, posters and player controls.
+    DisposableEffect(webView) {
+        var started = false
+        var disposed = false
+        fun startLoading() {
+            if (started) return
+            started = true
+            webView.post { if (!disposed) webView.loadUrl(startUrl) }
+        }
+        val layoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            if (right - left > 0 && bottom - top > 0) startLoading()
+        }
+        webView.addOnLayoutChangeListener(layoutListener)
+        if (webView.width > 0 && webView.height > 0) startLoading()
+        onDispose {
+            disposed = true
+            webView.removeOnLayoutChangeListener(layoutListener)
+        }
     }
 
     // Switching the page identity (mobile or desktop) needs a reload.

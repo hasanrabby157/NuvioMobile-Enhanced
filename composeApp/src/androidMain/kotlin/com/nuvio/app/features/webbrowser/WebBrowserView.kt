@@ -44,31 +44,47 @@ private fun installedChromeMajor(context: Context): String =
     }.getOrNull()?.takeIf { it.isNotBlank() && it.all(Char::isDigit) } ?: "124"
 
 /**
- * Makes the page see a normal Chrome: the User-Agent text matches the real engine version and the
- * hidden client-hint headers (Sec-CH-UA) say "Google Chrome" instead of "Android WebView".
+ * Mobile: the phone's own WebView identity with the "wv" and "Version/4.0" WebView markers removed,
+ * so it reads like the normal Chrome on this device. Desktop: a Chrome-on-Linux identity.
  */
 internal fun applyChromeIdentity(webView: WebView, desktop: Boolean) {
     val major = installedChromeMajor(webView.context)
-    val template = if (desktop) ChromeDesktopUserAgent else ChromeMobileUserAgent
-    webView.settings.userAgentString = template.replace("Chrome/124.0.0.0", "Chrome/$major.0.0.0")
+    webView.settings.userAgentString = if (desktop) {
+        ChromeDesktopUserAgent.replace("Chrome/124.0.0.0", "Chrome/$major.0.0.0")
+    } else {
+        WebSettings.getDefaultUserAgent(webView.context)
+            .replace("; wv", "")
+            .replace(" Version/4.0", "")
+    }
     runCatching {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
             val full = "$major.0.0.0"
-            val brands = listOf(
-                UserAgentMetadata.BrandVersion.Builder()
-                    .setBrand("Not)A;Brand").setMajorVersion("99").setFullVersion("99.0.0.0").build(),
-                UserAgentMetadata.BrandVersion.Builder()
-                    .setBrand("Google Chrome").setMajorVersion(major).setFullVersion(full).build(),
-                UserAgentMetadata.BrandVersion.Builder()
-                    .setBrand("Chromium").setMajorVersion(major).setFullVersion(full).build(),
-            )
+            val brands = if (desktop) {
+                listOf(
+                    UserAgentMetadata.BrandVersion.Builder()
+                        .setBrand("Not)A;Brand").setMajorVersion("99").setFullVersion("99.0.0.0").build(),
+                    UserAgentMetadata.BrandVersion.Builder()
+                        .setBrand("Google Chrome").setMajorVersion(major).setFullVersion(full).build(),
+                    UserAgentMetadata.BrandVersion.Builder()
+                        .setBrand("Chromium").setMajorVersion(major).setFullVersion(full).build(),
+                )
+            } else {
+                listOf(
+                    UserAgentMetadata.BrandVersion.Builder()
+                        .setBrand("Chromium").setMajorVersion(major).setFullVersion(full).build(),
+                    UserAgentMetadata.BrandVersion.Builder()
+                        .setBrand("Not.A/Brand").setMajorVersion("24").setFullVersion("24.0.0.0").build(),
+                    UserAgentMetadata.BrandVersion.Builder()
+                        .setBrand("Android WebView").setMajorVersion(major).setFullVersion(full).build(),
+                )
+            }
             val metadata = UserAgentMetadata.Builder()
                 .setBrandVersionList(brands)
                 .setFullVersion(full)
                 .setPlatform(if (desktop) "Linux" else "Android")
-                .setPlatformVersion(if (desktop) "6.5.0" else "14.0.0")
+                .setPlatformVersion(if (desktop) "6.5.0" else "")
                 .setMobile(!desktop)
-                .setModel(if (desktop) "" else "Pixel 8")
+                .setModel("")
                 .build()
             WebSettingsCompat.setUserAgentMetadata(webView.settings, metadata)
         }
