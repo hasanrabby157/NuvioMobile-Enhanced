@@ -1,6 +1,8 @@
 package com.nuvio.app.features.webbrowser
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -35,11 +37,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -66,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -87,6 +93,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nuvio.app.core.ui.PlatformBackHandler
 import java.net.URI
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 actual fun isWebBrowserSupported(): Boolean = true
 
@@ -146,6 +154,10 @@ actual fun WebBrowserScreen(
                 settings = settings,
                 onClose = { openUrl = null },
                 onOpenSettings = { showSettings = true },
+                onSettingsChange = {
+                    settings = it
+                    store.saveSettings(it)
+                },
                 onPlayInNuvio = onPlayInNuvio,
             )
         }
@@ -345,9 +357,11 @@ private fun BrowserPage(
     settings: WebBrowserSettings,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
+    onSettingsChange: (WebBrowserSettings) -> Unit,
     onPlayInNuvio: (WebBrowserPlayRequest) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val latestSettings by rememberUpdatedState(settings)
     var pageUrl by remember { mutableStateOf(startUrl) }
     var pageTitle by remember { mutableStateOf<String?>(null) }
@@ -355,9 +369,12 @@ private fun BrowserPage(
     val mediaUrls = remember { mutableStateListOf<String>() }
     var customView by remember { mutableStateOf<View?>(null) }
     var customCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
-    var lastBlockToast by remember { mutableStateOf(0L) }
     var showMediaPicker by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var showShieldLog by remember { mutableStateOf(false) }
+    var showUrlEditor by remember { mutableStateOf(false) }
+    var autoPlayed by remember { mutableStateOf(false) }
+    val blockedLog = remember { mutableStateListOf<String>() }
     var savedOrientation by remember { mutableIntStateOf(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) }
 
     val webView = remember(startUrl) {
@@ -373,12 +390,14 @@ private fun BrowserPage(
                 onMediaFound = { url ->
                     if (url !in mediaUrls && mediaUrls.size < 30) mediaUrls.add(url)
                 },
-                onPageStarted = { mediaUrls.clear() },
+                onPageStarted = {
+                    mediaUrls.clear()
+                    autoPlayed = false
+                },
                 onBlocked = { host ->
-                    val now = System.currentTimeMillis()
-                    if (now - lastBlockToast > 2500L) {
-                        lastBlockToast = now
-                        Toast.makeText(context, "Blocked: $host", Toast.LENGTH_SHORT).show()
+                    if (blockedLog.lastOrNull() != host) {
+                        blockedLog.add(host)
+                        if (blockedLog.size > 200) blockedLog.removeAt(0)
                     }
                 },
                 onShowCustomView = { view, callback ->
@@ -414,23 +433,17 @@ private fun BrowserPage(
         }
     }
 
-    // Switching the page identity (mobile or desktop) needs a reload.
-    var firstUaPass by remember { mutableStateOf(true) }
-    LaunchedEffect(settings.desktopUserAgent) {
-        if (firstUaPass) {
-            firstUaPass = false
+    // Identity, zoom and layout-lab switches apply live; the page reloads to pick them up.
+    var firstLivePass by remember { mutableStateOf(true) }
+    val liveKey = listOf(
+        settings.uaPreset, settings.customUserAgent, settings.pageZoomPercent, settings.labOverview,
+        settings.labChromeStub, settings.labMediaHook, settings.labMultiWindow, settings.labAutoplayNoGesture,
+    )
+    LaunchedEffect(liveKey) {
+        if (firstLivePass) {
+            firstLivePass = false
         } else {
-            applyChromeIdentity(webView, settings.desktopUserAgent)
-            webView.reload()
-        }
-    }
-
-    var firstZoomPass by remember { mutableStateOf(true) }
-    LaunchedEffect(settings.pageZoomPercent) {
-        if (firstZoomPass) {
-            firstZoomPass = false
-        } else {
-            webView.setInitialScale(settings.pageZoomPercent)
+            applyLiveSettings(webView, latestSettings)
             webView.reload()
         }
     }
@@ -498,32 +511,94 @@ private fun BrowserPage(
         )
     }
 
+    LaunchedEffect(mediaUrls.size) {
+        if (mediaUrls.isEmpty() || autoPlayed) return@LaunchedEffect
+        val mode = latestSettings.autoPlay
+        if (mode == "off") return@LaunchedEffect
+        delay(900)
+        if (autoPlayed || mediaUrls.isEmpty()) return@LaunchedEffect
+        autoPlayed = true
+        if (mode == "best") {
+            val best = mediaUrls.firstOrNull { WebBrowserBlocking.mediaKind(it) == "M3U8" }
+                ?: mediaUrls.firstOrNull { WebBrowserBlocking.mediaKind(it) == "MPD" }
+                ?: mediaUrls.first()
+            play(best)
+        } else {
+            showMediaPicker = true
+        }
+    }
+
+    val canBack = remember(pageUrl, progress) { webView.canGoBack() }
+    val canForward = remember(pageUrl, progress) { webView.canGoForward() }
+    val siteKey = WebBrowserBlocking.siteKey(WebBrowserBlocking.hostOf(pageUrl))
+    val adBlockOffHere = siteKey != null && siteKey in settings.adBlockOffSites
+    val allowedHere = siteKey != null && siteKey in settings.allowedSites
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            if (customView == null) {
+                Spacer(Modifier.statusBarsPadding())
+                if (progress in 1..99) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress / 100f)
+                            .height(2.dp)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                } else {
+                    Spacer(Modifier.height(2.dp))
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // The WebView sits in a host with exact MATCH_PARENT params so it always gets a real size.
+                AndroidView(
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            (webView.parent as? ViewGroup)?.removeView(webView)
+                            addView(
+                                webView,
+                                FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                ),
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (settings.showPlayInNuvio && mediaUrls.isNotEmpty() && customView == null) {
+                    Button(
+                        onClick = {
+                            if (mediaUrls.size == 1) play(mediaUrls.first()) else showMediaPicker = true
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.size(6.dp))
+                        Text(if (mediaUrls.size > 1) "Play in Nuvio (${mediaUrls.size})" else "Play in Nuvio")
+                    }
+                }
+            }
             if (customView == null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .navigationBarsPadding()
                         .height(52.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = pageTitle ?: displayHost(pageUrl),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = displayHost(pageUrl),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    IconButton(onClick = { webView.goBack() }, enabled = canBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    IconButton(onClick = { webView.goForward() }, enabled = canForward) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Forward")
                     }
                     IconButton(onClick = { if (progress in 1..99) webView.stopLoading() else webView.reload() }) {
                         Icon(
@@ -531,16 +606,97 @@ private fun BrowserPage(
                             contentDescription = "Reload",
                         )
                     }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showUrlEditor = true },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                text = displayHost(pageUrl),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = "Menu")
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Browser settings") },
+                                text = { Text("Copy page link") },
                                 onClick = {
                                     menuOpen = false
-                                    onOpenSettings()
+                                    runCatching {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("link", pageUrl))
+                                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Scan for videos") },
+                                onClick = {
+                                    menuOpen = false
+                                    webView.evaluateJavascript(WebBrowserBlocking.scanVideosScript, null)
+                                    Toast.makeText(context, "Scanning…", Toast.LENGTH_SHORT).show()
+                                    scope.launch {
+                                        delay(1200)
+                                        if (mediaUrls.isEmpty()) {
+                                            Toast.makeText(context, "No videos found", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            showMediaPicker = true
+                                        }
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Play detected video") },
+                                enabled = mediaUrls.isNotEmpty(),
+                                onClick = {
+                                    menuOpen = false
+                                    if (mediaUrls.size == 1) play(mediaUrls.first()) else showMediaPicker = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Shield log (${blockedLog.size} blocked)") },
+                                onClick = {
+                                    menuOpen = false
+                                    showShieldLog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (adBlockOffHere) "Enable ad blocking on this site" else "Disable ad blocking on this site") },
+                                enabled = siteKey != null,
+                                onClick = {
+                                    menuOpen = false
+                                    siteKey?.let { key ->
+                                        val updated = if (adBlockOffHere) latestSettings.adBlockOffSites - key else latestSettings.adBlockOffSites + key
+                                        onSettingsChange(latestSettings.copy(adBlockOffSites = updated))
+                                        webView.reload()
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (allowedHere) "Stop allowing links & popups from this site" else "Allow links & popups from this site") },
+                                enabled = siteKey != null,
+                                onClick = {
+                                    menuOpen = false
+                                    siteKey?.let { key ->
+                                        val updated = if (allowedHere) latestSettings.allowedSites - key else latestSettings.allowedSites + key
+                                        onSettingsChange(latestSettings.copy(allowedSites = updated))
+                                    }
                                 },
                             )
                             DropdownMenuItem(
@@ -555,35 +711,21 @@ private fun BrowserPage(
                                     }
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text("Browser settings") },
+                                onClick = {
+                                    menuOpen = false
+                                    onOpenSettings()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Back to Web Apps") },
+                                onClick = {
+                                    menuOpen = false
+                                    onClose()
+                                },
+                            )
                         }
-                    }
-                }
-                if (progress in 1..99) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress / 100f)
-                            .height(2.dp)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                } else {
-                    Spacer(Modifier.height(2.dp))
-                }
-            }
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
-                if (settings.showPlayInNuvio && mediaUrls.isNotEmpty() && customView == null) {
-                    Button(
-                        onClick = {
-                            if (mediaUrls.size == 1) play(mediaUrls.first()) else showMediaPicker = true
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
-                            .padding(16.dp),
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.size(6.dp))
-                        Text(if (mediaUrls.size > 1) "Play in Nuvio (${mediaUrls.size})" else "Play in Nuvio")
                     }
                 }
             }
@@ -609,6 +751,55 @@ private fun BrowserPage(
                 modifier = Modifier.fillMaxSize().background(Color.Black),
             )
         }
+    }
+
+    if (showUrlEditor) {
+        var text by remember { mutableStateOf(pageUrl) }
+        AlertDialog(
+            onDismissRequest = { showUrlEditor = false },
+            title = { Text("Go to") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = {
+                        normalizeInput(text)?.let { webView.loadUrl(it) }
+                        showUrlEditor = false
+                    }),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    normalizeInput(text)?.let { webView.loadUrl(it) }
+                    showUrlEditor = false
+                }) { Text("Go") }
+            },
+            dismissButton = { TextButton(onClick = { showUrlEditor = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (showShieldLog) {
+        AlertDialog(
+            onDismissRequest = { showShieldLog = false },
+            title = { Text("Shield log (${blockedLog.size})") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    if (blockedLog.isEmpty()) {
+                        Text("Nothing blocked yet.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    blockedLog.asReversed().forEach { host ->
+                        Text(host, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showShieldLog = false }) { Text("Close") } },
+            dismissButton = { TextButton(onClick = { blockedLog.clear() }) { Text("Clear") } },
+        )
     }
 
     if (showMediaPicker) {
@@ -694,8 +885,37 @@ private fun BrowserSettingsDialog(
                     SettingSwitch("Show \"Play in Nuvio\" button", settings.showPlayInNuvio) {
                         onChange(settings.copy(showPlayInNuvio = it))
                     }
-                    SettingSwitch("Request desktop site", settings.desktopUserAgent) {
-                        onChange(settings.copy(desktopUserAgent = it))
+                    Text("Page identity", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp).horizontalScroll(rememberScrollState())) {
+                        listOf("chrome" to "Chrome Mobile", "desktop" to "Desktop Chrome", "iphone" to "iPhone Safari", "custom" to "Custom").forEach { (key, label) ->
+                            FilterChip(
+                                selected = settings.uaPreset == key,
+                                onClick = { onChange(settings.copy(uaPreset = key)) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    if (settings.uaPreset == "custom") {
+                        var customText by remember { mutableStateOf(settings.customUserAgent) }
+                        OutlinedTextField(
+                            value = customText,
+                            onValueChange = {
+                                customText = it
+                                onChange(settings.copy(customUserAgent = it))
+                            },
+                            label = { Text("Custom user agent") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Text("Auto-play detected videos in Nuvio", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                        listOf("off" to "Off", "ask" to "Ask", "best" to "Best match").forEach { (key, label) ->
+                            FilterChip(
+                                selected = settings.autoPlay == key,
+                                onClick = { onChange(settings.copy(autoPlay = key)) },
+                                label = { Text(label) },
+                            )
+                        }
                     }
                     Text(
                         "Page zoom (zoom out if a page does not fit the screen)",
@@ -711,6 +931,30 @@ private fun BrowserSettingsDialog(
                             )
                         }
                     }
+                    if (settings.allowedSites.isNotEmpty()) {
+                        Text("Sites allowed to open links & popups", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                        settings.allowedSites.sorted().forEach { site ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(site, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = { onChange(settings.copy(allowedSites = settings.allowedSites - site)) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                    if (settings.adBlockOffSites.isNotEmpty()) {
+                        Text("Sites with ad blocking off", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                        settings.adBlockOffSites.sorted().forEach { site ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(site, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = { onChange(settings.copy(adBlockOffSites = settings.adBlockOffSites - site)) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                    Text("Layout lab (for fixing pages that look cut off)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+                    SettingSwitch("Fit page to screen (overview mode)", settings.labOverview) { onChange(settings.copy(labOverview = it)) }
+                    SettingSwitch("Chrome compatibility stub", settings.labChromeStub) { onChange(settings.copy(labChromeStub = it)) }
+                    SettingSwitch("Video hook script", settings.labMediaHook) { onChange(settings.copy(labMediaHook = it)) }
+                    SettingSwitch("Allow popup windows (multi-window)", settings.labMultiWindow) { onChange(settings.copy(labMultiWindow = it)) }
+                    SettingSwitch("Play video without a tap", settings.labAutoplayNoGesture) { onChange(settings.copy(labAutoplayNoGesture = it)) }
                 }
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Done") }

@@ -140,6 +140,36 @@ internal object WebBrowserBlocking {
 })();
 """
 
+    /** One-off scan used by "Scan for videos": reports every video, source and likely player frame. */
+    val scanVideosScript = """
+(function(){
+  var re=/\.(m3u8|mpd|mp4|mkv|webm|m4v|mov)(\?|#|${'$'})/i;
+  function rep(u){ try{ if(u && typeof u==='string' && u.indexOf('blob:')!==0 && re.test(u) && window.NuvioBrowser){ NuvioBrowser.onMedia(new URL(u,location.href).href); } }catch(e){} }
+  var v=document.querySelectorAll('video');
+  for(var i=0;i<v.length;i++){ rep(v[i].currentSrc||v[i].src); var s=v[i].querySelectorAll('source'); for(var j=0;j<s.length;j++) rep(s[j].src); }
+  try{ var r=performance.getEntriesByType('resource'); for(var k=0;k<r.length;k++) rep(r[k].name); }catch(e){}
+})();
+"""
+
+    /** Measures how tall the page thinks the screen is, to find layout problems. */
+    val layoutProbeScript = """
+(function(){
+  try{
+    var d=document.createElement('div');
+    d.style.cssText='position:absolute;visibility:hidden;height:100vh;width:100%;top:0;left:0';
+    document.documentElement.appendChild(d);
+    var h=d.getBoundingClientRect().height; d.remove();
+    var p=document.createElement('div');
+    p.style.cssText='position:absolute;visibility:hidden;height:100%;top:0;left:0';
+    document.documentElement.appendChild(p);
+    var ph=p.getBoundingClientRect().height; p.remove();
+    return JSON.stringify({iw:innerWidth,ih:innerHeight,vh100:h,pct100:ph,
+      docH:document.documentElement.clientHeight,bodyH:document.body?document.body.clientHeight:-1,
+      dpr:window.devicePixelRatio,chromeStub:!!(window.chrome&&window.chrome.runtime)});
+  }catch(e){ return 'probe failed '+e; }
+})();
+"""
+
     val pauseVideosScript =
         "(function(){var v=document.querySelectorAll('video');for(var i=0;i<v.length;i++){try{v[i].pause();}catch(e){}}})();"
 }

@@ -23,6 +23,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.ConsoleMessage
 import android.webkit.WebResourceError
+import androidx.webkit.ScriptHandler
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
@@ -43,19 +44,26 @@ private fun installedChromeMajor(context: Context): String =
         WebViewCompat.getCurrentWebViewPackage(context)?.versionName?.substringBefore('.')
     }.getOrNull()?.takeIf { it.isNotBlank() && it.all(Char::isDigit) } ?: "124"
 
+internal const val IphoneSafariUserAgent =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
+        "Version/17.5 Mobile/15E148 Safari/604.1"
+
 /**
- * Mobile: the phone's own WebView identity with the "wv" and "Version/4.0" WebView markers removed,
- * so it reads like the normal Chrome on this device. Desktop: a Chrome-on-Linux identity.
+ * Chrome Mobile: the phone's own WebView identity with the "wv" and "Version/4.0" markers removed.
+ * Also: desktop Chrome, iPhone Safari, or a custom string.
  */
-internal fun applyChromeIdentity(webView: WebView, desktop: Boolean) {
+internal fun applyChromeIdentity(webView: WebView, preset: String, custom: String) {
+    val desktop = preset == "desktop"
     val major = installedChromeMajor(webView.context)
-    webView.settings.userAgentString = if (desktop) {
-        ChromeDesktopUserAgent.replace("Chrome/124.0.0.0", "Chrome/$major.0.0.0")
-    } else {
-        WebSettings.getDefaultUserAgent(webView.context)
+    webView.settings.userAgentString = when {
+        desktop -> ChromeDesktopUserAgent.replace("Chrome/124.0.0.0", "Chrome/$major.0.0.0")
+        preset == "iphone" -> IphoneSafariUserAgent
+        preset == "custom" && custom.isNotBlank() -> custom.trim()
+        else -> WebSettings.getDefaultUserAgent(webView.context)
             .replace("; wv", "")
             .replace(" Version/4.0", "")
     }
+    if (preset == "iphone" || (preset == "custom" && custom.isNotBlank())) return
     runCatching {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
             val full = "$major.0.0.0"
@@ -89,6 +97,34 @@ internal fun applyChromeIdentity(webView: WebView, desktop: Boolean) {
             WebSettingsCompat.setUserAgentMetadata(webView.settings, metadata)
         }
     }
+}
+
+/** (Re)registers the scripts that run before the page's own scripts, following the layout lab switches. */
+@Suppress("UNCHECKED_CAST")
+internal fun applyDocumentStartScripts(webView: WebView, settings: WebBrowserSettings) {
+    runCatching {
+        (webView.tag as? List<ScriptHandler>)?.forEach { it.remove() }
+        val handlers = mutableListOf<ScriptHandler>()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            if (settings.labChromeStub) {
+                handlers += WebViewCompat.addDocumentStartJavaScript(webView, WebBrowserBlocking.documentStartScript, setOf("*"))
+            }
+            if (settings.labMediaHook) {
+                handlers += WebViewCompat.addDocumentStartJavaScript(webView, WebBrowserBlocking.mediaHookScript, setOf("*"))
+            }
+        }
+        webView.tag = handlers
+    }
+}
+
+/** Applies every setting that can change while the page is open. The caller reloads afterwards. */
+internal fun applyLiveSettings(webView: WebView, settings: WebBrowserSettings) {
+    webView.settings.loadWithOverviewMode = settings.labOverview
+    webView.settings.mediaPlaybackRequiresUserGesture = !settings.labAutoplayNoGesture
+    webView.settings.setSupportMultipleWindows(settings.labMultiWindow)
+    webView.setInitialScale(settings.pageZoomPercent)
+    applyChromeIdentity(webView, settings.uaPreset, settings.customUserAgent)
+    applyDocumentStartScripts(webView, settings)
 }
 
 /** What the WebView reports back to the Compose screen. All callbacks run on the main thread. */
@@ -157,7 +193,7 @@ internal fun createBrowserWebView(
     fun gateNavigation(url: String, mainFrame: Boolean, userInitiated: Boolean, isRedirect: Boolean): Boolean {
         val settings = settingsProvider()
         val host = WebBrowserBlocking.hostOf(url) ?: url.substringBefore(':')
-        if (settings.adBlock && WebBrowserBlocking.isAdHost(url)) {
+        if (settings.adBlockFor(webView.url) && WebBrowserBlocking.isAdHost(url)) {
             callbacks.onBlocked(host)
             return true
         }
@@ -166,10 +202,10 @@ internal fun createBrowserWebView(
         if (isInternal) return false
         if (!isWeb) {
             // App hand-offs such as intent:// or market:// never open another app unless redirects are allowed.
-            if (settings.allowRedirects && userInitiated) openExternally(url) else callbacks.onBlocked(host)
+            if (settings.redirectsAllowedFor(webView.url) && userInitiated) openExternally(url) else callbacks.onBlocked(host)
             return true
         }
-        if (!mainFrame || isRedirect || settings.allowRedirects) return false
+        if (!mainFrame || isRedirect || settings.redirectsAllowedFor(webView.url)) return false
         val current = webView.url ?: return false
         if (WebBrowserBlocking.isSameSite(url, current)) return false
         // A different site taking over the page, even right after a tap, is an ad hijack.
@@ -181,28 +217,20 @@ internal fun createBrowserWebView(
     webView.apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
-        settings.mediaPlaybackRequiresUserGesture = true
         settings.javaScriptCanOpenWindowsAutomatically = false
-        settings.setSupportMultipleWindows(true)
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        settings.loadWithOverviewMode = false
         settings.useWideViewPort = true
         settings.textZoom = 100
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
-        setInitialScale(settingsProvider().pageZoomPercent)
         runCatching {
             // Do not tell sites this is an app: many hide images and players from "X-Requested-With" clients.
             if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
                 WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
             }
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavaScript(this, WebBrowserBlocking.documentStartScript, setOf("*"))
-                WebViewCompat.addDocumentStartJavaScript(this, WebBrowserBlocking.mediaHookScript, setOf("*"))
-            }
         }
-        applyChromeIdentity(this, settingsProvider().desktopUserAgent)
+        applyLiveSettings(this, settingsProvider())
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
@@ -232,10 +260,13 @@ internal fun createBrowserWebView(
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url.toString()
                 val settings = settingsProvider()
-                if (settings.adBlock &&
+                if (settings.adBlockFor(filterPageUrl) &&
                     (WebBrowserBlocking.isAdHost(url) || WebBrowserBlocking.looksLikeAd(url, filterPageUrl))
                 ) {
-                    mainHandler.post { logPage("blocked ad request " + shortUrl(url)) }
+                    mainHandler.post {
+                        logPage("blocked ad request " + shortUrl(url))
+                        callbacks.onBlocked(WebBrowserBlocking.hostOf(url) ?: url)
+                    }
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 if (settings.mediaSniffer && WebBrowserBlocking.isMediaUrl(url)) {
@@ -275,11 +306,20 @@ internal fun createBrowserWebView(
             override fun onPageFinished(view: WebView, url: String) {
                 callbacks.onPageChanged(url, view.title)
                 val settings = settingsProvider()
-                if (settings.hideAdPlaceholders) {
+                if (settings.hideAdPlaceholders && settings.adBlockFor(url)) {
                     view.evaluateJavascript(WebBrowserBlocking.hideAdsScript, null)
                     view.evaluateJavascript(WebBrowserBlocking.overlayKillerScript, null)
                 }
                 if (settings.mediaSniffer) view.evaluateJavascript(WebBrowserBlocking.mediaHookScript, null)
+                // Layout probe: compares the page's 100vh/100% heights with the real view size.
+                mainHandler.postDelayed({
+                    view.evaluateJavascript(WebBrowserBlocking.layoutProbeScript) { result ->
+                        InAppLogger.info(
+                            "WebBrowser",
+                            "layout probe " + result + " view=" + view.width + "x" + view.height,
+                        )
+                    }
+                }, 1500L)
             }
         }
 
@@ -325,11 +365,11 @@ internal fun createBrowserWebView(
                     mainHandler.post {
                         temp.stopLoading()
                         temp.destroy()
-                        val adHost = settings.adBlock && WebBrowserBlocking.isAdHost(url)
+                        val adHost = settings.adBlockFor(webView.url) && WebBrowserBlocking.isAdHost(url)
                         val sameSite = WebBrowserBlocking.isSameSite(url, webView.url)
                         when {
                             adHost -> callbacks.onBlocked(WebBrowserBlocking.hostOf(url) ?: url)
-                            sameSite || settings.allowRedirects -> webView.loadUrl(url)
+                            sameSite || settings.redirectsAllowedFor(webView.url) -> webView.loadUrl(url)
                             else -> callbacks.onBlocked(WebBrowserBlocking.hostOf(url) ?: url)
                         }
                     }
