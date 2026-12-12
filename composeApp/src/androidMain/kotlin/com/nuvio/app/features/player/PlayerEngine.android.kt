@@ -1568,6 +1568,7 @@ private fun ExoPlayerSurface(
                         ?: return
                     target.scaleX = scale
                     target.scaleY = scale
+                    playerView.syncLibassOverlayGeometry()
                 }
 
                 override fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {
@@ -2578,6 +2579,17 @@ private class NuvioLibmpvView(
     private var appliedAssScale = 1.0
     private var appliedAssBold: Boolean? = null
     private var appliedSubPos: Int? = null
+    private var appliedResizeMode = PlayerResizeMode.Fit
+    private var appliedVideoZoomScale = 1f
+    private var appliedAssForceMargins: Boolean? = null
+
+    private fun applyAssForceMarginsLocked() {
+        val forceMargins = resolveMpvAssForceMargins(appliedResizeMode, appliedVideoZoomScale)
+        if (appliedAssForceMargins != forceMargins) {
+            mpv.setPropertyString("sub-ass-force-margins", if (forceMargins) "yes" else "no")
+            appliedAssForceMargins = forceMargins
+        }
+    }
 
     fun updateStyledSubtitle() {
         executeMpv {
@@ -3133,6 +3145,7 @@ private class NuvioLibmpvView(
 
     fun applyResizeMode(resizeMode: PlayerResizeMode) {
         executeMpv {
+            appliedResizeMode = resizeMode
             when (resizeMode) {
                 PlayerResizeMode.Fit -> {
                     mpv.setPropertyString("keepaspect", "yes")
@@ -3150,6 +3163,7 @@ private class NuvioLibmpvView(
                     mpv.setPropertyString("video-aspect-override", "no")
                 }
             }
+            applyAssForceMarginsLocked()
         }
     }
 
@@ -3223,8 +3237,13 @@ private class NuvioLibmpvView(
             }
 
             override fun setVideoZoom(scale: Float) {
-                val zoom = kotlin.math.ln(scale.coerceIn(0.25f, 4f).toDouble()) / kotlin.math.ln(2.0)
-                executeMpv { mpv.setPropertyDouble("video-zoom", zoom) }
+                val clampedScale = scale.coerceIn(0.25f, 4f)
+                val zoom = kotlin.math.ln(clampedScale.toDouble()) / kotlin.math.ln(2.0)
+                executeMpv {
+                    appliedVideoZoomScale = clampedScale
+                    mpv.setPropertyDouble("video-zoom", zoom)
+                    applyAssForceMarginsLocked()
+                }
             }
 
             override fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {
@@ -5357,3 +5376,8 @@ private fun Format.exoBitDepth(): Int? {
         else -> null
     }
 }
+
+internal fun resolveMpvAssForceMargins(
+    resizeMode: PlayerResizeMode,
+    videoZoomScale: Float,
+): Boolean = resizeMode == PlayerResizeMode.Zoom || videoZoomScale > 1.001f
