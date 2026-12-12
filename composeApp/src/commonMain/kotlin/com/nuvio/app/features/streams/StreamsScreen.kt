@@ -1,5 +1,6 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.core.memory.AppMemoryRelief
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.PlayerEngineOverrideRequest
 import com.nuvio.app.isIos
@@ -216,6 +217,7 @@ fun StreamsScreen(
     val effectiveResumeProgressFraction = resumeState.progressFraction
 
     LaunchedEffect(type, videoId, seasonNumber, episodeNumber, manualSelection) {
+        AppMemoryRelief.beforeSourceScraping()
         StreamsRepository.load(
             type = type,
             videoId = videoId,
