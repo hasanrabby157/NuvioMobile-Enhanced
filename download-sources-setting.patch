@@ -1,0 +1,181 @@
+diff --git a/composeApp/src/commonMain/composeResources/values/strings_smart_downloads.xml b/composeApp/src/commonMain/composeResources/values/strings_smart_downloads.xml
+index 4efe9e9..6937d8c 100644
+--- a/composeApp/src/commonMain/composeResources/values/strings_smart_downloads.xml
++++ b/composeApp/src/commonMain/composeResources/values/strings_smart_downloads.xml
+@@ -17,4 +17,6 @@
+     <string name="smart_downloads_auto_delete_settings_title">Smart Downloads: Auto-delete watched</string>
+     <string name="smart_downloads_auto_next_settings_title">Smart Downloads: Auto-download next episode</string>
+     <string name="smart_downloads_trigger_description">Start downloading the next episode once playback reaches this point.</string>
++    <string name="batch_download_sources_addons_title">Download dialog: add-ons &amp; servers</string>
++    <string name="batch_download_sources_plugins_title">Download dialog: plugins</string>
+ </resources>
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/BatchDownloadCoordinator.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/BatchDownloadCoordinator.kt
+index e0af280..7a53862 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/BatchDownloadCoordinator.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/BatchDownloadCoordinator.kt
+@@ -353,6 +353,8 @@ object BatchDownloadCoordinator {
+     ) {
+         scope.launch(parentJob) {
+             val preferredResolution = DownloadsSettingsRepository.preferredResolution.value
++            val allowedAddons = DownloadsSettingsRepository.batchSourceAddons.value
++            val allowedPlugins = DownloadsSettingsRepository.batchSourcePlugins.value
+             episodesToLoad.map { episode ->
+                 launch(Dispatchers.Default) {
+                     sourceLoadPermits.withPermit {
+@@ -366,6 +368,8 @@ object BatchDownloadCoordinator {
+                                     episode = target.episode,
+                                     embeddedStreams = plan.meta.findEmbeddedStreams(target.streamVideoId),
+                                     timeoutMs = SOURCE_LOAD_TIMEOUT_MS,
++                                    includeAddon = { name -> allowedAddons.isEmpty() || name in allowedAddons },
++                                    includePlugin = { name -> allowedPlugins.isEmpty() || name in allowedPlugins },
+                                 )
+                             }.getOrElse { emptyList() }
+                             val selection = StreamSourcePrefillSelector.selectForBatch(streams, preferredResolution)
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsSettingsRepository.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsSettingsRepository.kt
+index 1f252ec..e7e84bd 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsSettingsRepository.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsSettingsRepository.kt
+@@ -20,6 +20,8 @@ object DownloadsSettingsRepository {
+     private const val SMART_SOURCE_SCOPE_KEY = "smart_downloads_source_scope"
+     private const val SMART_SELECTED_ADDONS_KEY = "smart_downloads_selected_addons"
+     private const val SMART_SELECTED_PLUGINS_KEY = "smart_downloads_selected_plugins"
++    private const val BATCH_SOURCE_ADDONS_KEY = "batch_download_source_addons"
++    private const val BATCH_SOURCE_PLUGINS_KEY = "batch_download_source_plugins"
+     private val _allowMobileDataDownloads = MutableStateFlow(false)
+     val allowMobileDataDownloads: StateFlow<Boolean> = _allowMobileDataDownloads.asStateFlow()
+ 
+@@ -40,6 +42,13 @@ object DownloadsSettingsRepository {
+     private val _backgroundDownloads = MutableStateFlow(false)
+     val backgroundDownloads: StateFlow<Boolean> = _backgroundDownloads.asStateFlow()
+ 
++    // Sources the batch download dialog searches. Empty means every add-on, plugin and server.
++    private val _batchSourceAddons = MutableStateFlow<Set<String>>(emptySet())
++    val batchSourceAddons: StateFlow<Set<String>> = _batchSourceAddons.asStateFlow()
++
++    private val _batchSourcePlugins = MutableStateFlow<Set<String>>(emptySet())
++    val batchSourcePlugins: StateFlow<Set<String>> = _batchSourcePlugins.asStateFlow()
++
+     private val _smartDownloadsPreferences = MutableStateFlow(SmartDownloadsSettings())
+     val smartDownloadsPreferences: StateFlow<SmartDownloadsSettings> = _smartDownloadsPreferences.asStateFlow()
+ 
+@@ -77,6 +86,8 @@ object DownloadsSettingsRepository {
+         )
+         _smartDownloadsPreferences.value = preferences
+         _smartDownloads.value = preferences.effective()
++        _batchSourceAddons.value = decodeNameSet(DownloadsSettingsStorage.loadString(BATCH_SOURCE_ADDONS_KEY))
++        _batchSourcePlugins.value = decodeNameSet(DownloadsSettingsStorage.loadString(BATCH_SOURCE_PLUGINS_KEY))
+     }
+ 
+     private fun SmartDownloadsSettings.effective(): SmartDownloadsSettings = copy(
+@@ -147,6 +158,20 @@ object DownloadsSettingsRepository {
+         applySmartPreferences(_smartDownloadsPreferences.value.copy(selectedPlugins = names))
+     }
+ 
++    fun setBatchSourceAddons(names: Set<String>) {
++        ensureLoaded()
++        if (_batchSourceAddons.value == names) return
++        _batchSourceAddons.value = names
++        DownloadsSettingsStorage.saveString(BATCH_SOURCE_ADDONS_KEY, encodeNameSet(names))
++    }
++
++    fun setBatchSourcePlugins(names: Set<String>) {
++        ensureLoaded()
++        if (_batchSourcePlugins.value == names) return
++        _batchSourcePlugins.value = names
++        DownloadsSettingsStorage.saveString(BATCH_SOURCE_PLUGINS_KEY, encodeNameSet(names))
++    }
++
+     private fun encodeNameSet(names: Set<String>): String = names.joinToString(separator = "\n")
+ 
+     private fun decodeNameSet(stored: String?): Set<String> =
+diff --git a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DownloadsSettingsPage.kt b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DownloadsSettingsPage.kt
+index 29badd4..b7435b3 100644
+--- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DownloadsSettingsPage.kt
++++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DownloadsSettingsPage.kt
+@@ -4,6 +4,9 @@ import com.nuvio.app.core.build.AppFeaturePolicy
+ import com.nuvio.app.features.addons.AddonRepository
+ import com.nuvio.app.features.addons.enabledAddons
+ import com.nuvio.app.features.plugins.PluginRepository
++import com.nuvio.app.features.servers.ServerRepository
++import nuvio.composeapp.generated.resources.batch_download_sources_addons_title
++import nuvio.composeapp.generated.resources.batch_download_sources_plugins_title
+ import com.nuvio.app.features.streams.StreamAutoPlaySource
+ import org.jetbrains.compose.resources.StringResource
+ import nuvio.composeapp.generated.resources.smart_downloads_source_scope_title
+@@ -72,6 +75,10 @@ internal fun LazyListScope.downloadsSettingsContent(
+         var showSmartScopeDialog by remember { mutableStateOf(false) }
+         var showSmartAddonsDialog by remember { mutableStateOf(false) }
+         var showSmartPluginsDialog by remember { mutableStateOf(false) }
++        var showBatchAddonsDialog by remember { mutableStateOf(false) }
++        var showBatchPluginsDialog by remember { mutableStateOf(false) }
++        val batchSourceAddons by DownloadsSettingsRepository.batchSourceAddons.collectAsStateWithLifecycle()
++        val batchSourcePlugins by DownloadsSettingsRepository.batchSourcePlugins.collectAsStateWithLifecycle()
+         val pluginsEnabled = AppFeaturePolicy.pluginsEnabled
+ 
+         SettingsSection(
+@@ -146,6 +153,22 @@ internal fun LazyListScope.downloadsSettingsContent(
+                     onClick = { showResolutionDialog = true },
+                 )
+                 SettingsGroupDivider(isTablet = isTablet)
++                SettingsNavigationRow(
++                    title = stringResource(Res.string.batch_download_sources_addons_title),
++                    description = smartSelectionLabel(batchSourceAddons, Res.string.settings_playback_all_addons),
++                    isTablet = isTablet,
++                    onClick = { showBatchAddonsDialog = true },
++                )
++                if (pluginsEnabled) {
++                    SettingsGroupDivider(isTablet = isTablet)
++                    SettingsNavigationRow(
++                        title = stringResource(Res.string.batch_download_sources_plugins_title),
++                        description = smartSelectionLabel(batchSourcePlugins, Res.string.settings_playback_all_plugins),
++                        isTablet = isTablet,
++                        onClick = { showBatchPluginsDialog = true },
++                    )
++                }
++                SettingsGroupDivider(isTablet = isTablet)
+                 listOf(
+                     DownloadConcurrencyLimit.TotalDownloads,
+                     DownloadConcurrencyLimit.ConcurrentShows,
+@@ -202,6 +225,42 @@ internal fun LazyListScope.downloadsSettingsContent(
+         }
+ 
+ 
++        if (showBatchAddonsDialog) {
++            val addonUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
++            val addonNames = addonUiState.addons
++                .enabledAddons()
++                .filter { addon -> addon.manifest?.resources?.any { it.name == "stream" } == true }
++                .mapNotNull { addon -> addon.displayTitle.ifBlank { addon.manifest?.name.orEmpty() }.takeIf { it.isNotBlank() } }
++            val serverNames = ServerRepository.enabledConnections().map { ServerRepository.sourceLabel(it) }
++            StreamAutoPlayProviderSelectionDialog(
++                title = stringResource(Res.string.batch_download_sources_addons_title),
++                allLabel = stringResource(Res.string.settings_playback_all_addons),
++                items = (addonNames + serverNames).distinct().sorted(),
++                selectedItems = batchSourceAddons,
++                onSelectionSaved = {
++                    DownloadsSettingsRepository.setBatchSourceAddons(it)
++                    showBatchAddonsDialog = false
++                },
++                onDismiss = { showBatchAddonsDialog = false },
++            )
++        }
++
++        if (pluginsEnabled && showBatchPluginsDialog) {
++            val pluginUiState by PluginRepository.uiState.collectAsStateWithLifecycle()
++            val pluginNames = pluginUiState.scrapers.filter { it.enabled }.map { it.name }.distinct().sorted()
++            StreamAutoPlayProviderSelectionDialog(
++                title = stringResource(Res.string.batch_download_sources_plugins_title),
++                allLabel = stringResource(Res.string.settings_playback_all_plugins),
++                items = pluginNames,
++                selectedItems = batchSourcePlugins,
++                onSelectionSaved = {
++                    DownloadsSettingsRepository.setBatchSourcePlugins(it)
++                    showBatchPluginsDialog = false
++                },
++                onDismiss = { showBatchPluginsDialog = false },
++            )
++        }
++
+         if (showSmartScopeDialog) {
+             StreamAutoPlaySourceDialog(
+                 pluginsEnabled = pluginsEnabled,

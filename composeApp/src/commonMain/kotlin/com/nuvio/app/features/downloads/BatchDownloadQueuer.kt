@@ -119,6 +119,11 @@ internal object BatchDownloadQueuer {
         target: BatchEpisodeTarget,
     ): StreamCandidateResolution {
         if (candidate.isDownloadableDirectLink()) return StreamCandidateResolution.Success(candidate)
+
+        // A torrent without a usable debrid route downloads through the built-in torrent engine.
+        if (!DirectDebridPlaybackResolver.shouldResolveToPlayableStream(candidate) && candidate.p2pInfoHash != null) {
+            return StreamCandidateResolution.Success(candidate)
+        }
         if (!candidate.isResolverDependent()) return StreamCandidateResolution.Failed("Could not resolve downloadable stream")
 
         if (DirectDebridPlaybackResolver.shouldResolveToPlayableStream(candidate)) {

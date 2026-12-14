@@ -353,6 +353,8 @@ object BatchDownloadCoordinator {
     ) {
         scope.launch(parentJob) {
             val preferredResolution = DownloadsSettingsRepository.preferredResolution.value
+            val allowedAddons = DownloadsSettingsRepository.batchSourceAddons.value
+            val allowedPlugins = DownloadsSettingsRepository.batchSourcePlugins.value
             episodesToLoad.map { episode ->
                 launch(Dispatchers.Default) {
                     sourceLoadPermits.withPermit {
@@ -366,6 +368,8 @@ object BatchDownloadCoordinator {
                                     episode = target.episode,
                                     embeddedStreams = plan.meta.findEmbeddedStreams(target.streamVideoId),
                                     timeoutMs = SOURCE_LOAD_TIMEOUT_MS,
+                                    includeAddon = { name -> allowedAddons.isEmpty() || name in allowedAddons },
+                                    includePlugin = { name -> allowedPlugins.isEmpty() || name in allowedPlugins },
                                 )
                             }.getOrElse { emptyList() }
                             val selection = StreamSourcePrefillSelector.selectForBatch(streams, preferredResolution)

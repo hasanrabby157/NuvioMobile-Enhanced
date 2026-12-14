@@ -4,6 +4,9 @@ import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.plugins.PluginRepository
+import com.nuvio.app.features.servers.ServerRepository
+import nuvio.composeapp.generated.resources.batch_download_sources_addons_title
+import nuvio.composeapp.generated.resources.batch_download_sources_plugins_title
 import com.nuvio.app.features.streams.StreamAutoPlaySource
 import org.jetbrains.compose.resources.StringResource
 import nuvio.composeapp.generated.resources.smart_downloads_source_scope_title
@@ -72,6 +75,10 @@ internal fun LazyListScope.downloadsSettingsContent(
         var showSmartScopeDialog by remember { mutableStateOf(false) }
         var showSmartAddonsDialog by remember { mutableStateOf(false) }
         var showSmartPluginsDialog by remember { mutableStateOf(false) }
+        var showBatchAddonsDialog by remember { mutableStateOf(false) }
+        var showBatchPluginsDialog by remember { mutableStateOf(false) }
+        val batchSourceAddons by DownloadsSettingsRepository.batchSourceAddons.collectAsStateWithLifecycle()
+        val batchSourcePlugins by DownloadsSettingsRepository.batchSourcePlugins.collectAsStateWithLifecycle()
         val pluginsEnabled = AppFeaturePolicy.pluginsEnabled
 
         SettingsSection(
@@ -146,6 +153,22 @@ internal fun LazyListScope.downloadsSettingsContent(
                     onClick = { showResolutionDialog = true },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.batch_download_sources_addons_title),
+                    description = smartSelectionLabel(batchSourceAddons, Res.string.settings_playback_all_addons),
+                    isTablet = isTablet,
+                    onClick = { showBatchAddonsDialog = true },
+                )
+                if (pluginsEnabled) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.batch_download_sources_plugins_title),
+                        description = smartSelectionLabel(batchSourcePlugins, Res.string.settings_playback_all_plugins),
+                        isTablet = isTablet,
+                        onClick = { showBatchPluginsDialog = true },
+                    )
+                }
+                SettingsGroupDivider(isTablet = isTablet)
                 listOf(
                     DownloadConcurrencyLimit.TotalDownloads,
                     DownloadConcurrencyLimit.ConcurrentShows,
@@ -201,6 +224,42 @@ internal fun LazyListScope.downloadsSettingsContent(
             }
         }
 
+
+        if (showBatchAddonsDialog) {
+            val addonUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
+            val addonNames = addonUiState.addons
+                .enabledAddons()
+                .filter { addon -> addon.manifest?.resources?.any { it.name == "stream" } == true }
+                .mapNotNull { addon -> addon.displayTitle.ifBlank { addon.manifest?.name.orEmpty() }.takeIf { it.isNotBlank() } }
+            val serverNames = ServerRepository.enabledConnections().map { ServerRepository.sourceLabel(it) }
+            StreamAutoPlayProviderSelectionDialog(
+                title = stringResource(Res.string.batch_download_sources_addons_title),
+                allLabel = stringResource(Res.string.settings_playback_all_addons),
+                items = (addonNames + serverNames).distinct().sorted(),
+                selectedItems = batchSourceAddons,
+                onSelectionSaved = {
+                    DownloadsSettingsRepository.setBatchSourceAddons(it)
+                    showBatchAddonsDialog = false
+                },
+                onDismiss = { showBatchAddonsDialog = false },
+            )
+        }
+
+        if (pluginsEnabled && showBatchPluginsDialog) {
+            val pluginUiState by PluginRepository.uiState.collectAsStateWithLifecycle()
+            val pluginNames = pluginUiState.scrapers.filter { it.enabled }.map { it.name }.distinct().sorted()
+            StreamAutoPlayProviderSelectionDialog(
+                title = stringResource(Res.string.batch_download_sources_plugins_title),
+                allLabel = stringResource(Res.string.settings_playback_all_plugins),
+                items = pluginNames,
+                selectedItems = batchSourcePlugins,
+                onSelectionSaved = {
+                    DownloadsSettingsRepository.setBatchSourcePlugins(it)
+                    showBatchPluginsDialog = false
+                },
+                onDismiss = { showBatchPluginsDialog = false },
+            )
+        }
 
         if (showSmartScopeDialog) {
             StreamAutoPlaySourceDialog(

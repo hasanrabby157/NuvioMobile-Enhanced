@@ -20,6 +20,8 @@ object DownloadsSettingsRepository {
     private const val SMART_SOURCE_SCOPE_KEY = "smart_downloads_source_scope"
     private const val SMART_SELECTED_ADDONS_KEY = "smart_downloads_selected_addons"
     private const val SMART_SELECTED_PLUGINS_KEY = "smart_downloads_selected_plugins"
+    private const val BATCH_SOURCE_ADDONS_KEY = "batch_download_source_addons"
+    private const val BATCH_SOURCE_PLUGINS_KEY = "batch_download_source_plugins"
     private val _allowMobileDataDownloads = MutableStateFlow(false)
     val allowMobileDataDownloads: StateFlow<Boolean> = _allowMobileDataDownloads.asStateFlow()
 
@@ -39,6 +41,13 @@ object DownloadsSettingsRepository {
 
     private val _backgroundDownloads = MutableStateFlow(false)
     val backgroundDownloads: StateFlow<Boolean> = _backgroundDownloads.asStateFlow()
+
+    // Sources the batch download dialog searches. Empty means every add-on, plugin and server.
+    private val _batchSourceAddons = MutableStateFlow<Set<String>>(emptySet())
+    val batchSourceAddons: StateFlow<Set<String>> = _batchSourceAddons.asStateFlow()
+
+    private val _batchSourcePlugins = MutableStateFlow<Set<String>>(emptySet())
+    val batchSourcePlugins: StateFlow<Set<String>> = _batchSourcePlugins.asStateFlow()
 
     private val _smartDownloadsPreferences = MutableStateFlow(SmartDownloadsSettings())
     val smartDownloadsPreferences: StateFlow<SmartDownloadsSettings> = _smartDownloadsPreferences.asStateFlow()
@@ -77,6 +86,8 @@ object DownloadsSettingsRepository {
         )
         _smartDownloadsPreferences.value = preferences
         _smartDownloads.value = preferences.effective()
+        _batchSourceAddons.value = decodeNameSet(DownloadsSettingsStorage.loadString(BATCH_SOURCE_ADDONS_KEY))
+        _batchSourcePlugins.value = decodeNameSet(DownloadsSettingsStorage.loadString(BATCH_SOURCE_PLUGINS_KEY))
     }
 
     private fun SmartDownloadsSettings.effective(): SmartDownloadsSettings = copy(
@@ -145,6 +156,20 @@ object DownloadsSettingsRepository {
         if (_smartDownloadsPreferences.value.selectedPlugins == names) return
         DownloadsSettingsStorage.saveString(SMART_SELECTED_PLUGINS_KEY, encodeNameSet(names))
         applySmartPreferences(_smartDownloadsPreferences.value.copy(selectedPlugins = names))
+    }
+
+    fun setBatchSourceAddons(names: Set<String>) {
+        ensureLoaded()
+        if (_batchSourceAddons.value == names) return
+        _batchSourceAddons.value = names
+        DownloadsSettingsStorage.saveString(BATCH_SOURCE_ADDONS_KEY, encodeNameSet(names))
+    }
+
+    fun setBatchSourcePlugins(names: Set<String>) {
+        ensureLoaded()
+        if (_batchSourcePlugins.value == names) return
+        _batchSourcePlugins.value = names
+        DownloadsSettingsStorage.saveString(BATCH_SOURCE_PLUGINS_KEY, encodeNameSet(names))
     }
 
     private fun encodeNameSet(names: Set<String>): String = names.joinToString(separator = "\n")
