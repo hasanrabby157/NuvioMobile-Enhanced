@@ -2978,20 +2978,6 @@ private class NuvioLibmpvView(
     }
 
 
-    fun isSurfaceReady(): Boolean = surfaceReady.isCompleted
-
-    fun isFileLoaded(): Boolean = fileLoaded
-
-    fun isIdleActiveNow(): Boolean =
-        if (released.get()) false else runCatching { mpv.getPropertyBoolean("idle-active") }.getOrNull() == true
-
-    fun demuxerCacheDurationSecNow(): Double =
-        if (released.get()) 0.0 else runCatching { mpv.getPropertyDouble("demuxer-cache-duration") ?: 0.0 }.getOrDefault(0.0)
-
-    fun abortStartupLoad() {
-        executeMpv { mpv.command("stop") }
-    }
-
     fun onFileStarted() {
         fileLoaded = false
         startupAttemptId.incrementAndGet()
