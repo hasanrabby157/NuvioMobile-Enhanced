@@ -33,6 +33,9 @@ import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.features.profiles.ProfileRepository
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Public
+import com.nuvio.app.features.webbrowser.WebBrowserNavigator
+import com.nuvio.app.features.webbrowser.isWebBrowserSupported
 import androidx.compose.runtime.Composable
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -70,6 +73,16 @@ internal fun LazyListScope.settingsRootContent(
                                 icon = Icons.Rounded.Groups,
                                 isTablet = isTablet,
                                 onClick = onWatchPartyClick,
+                            )
+                        }
+                        if (isWebBrowserSupported()) {
+                            SettingsGroupDivider(isTablet = isTablet)
+                            SettingsNavigationRow(
+                                title = "Web Browser",
+                                description = "Open your streaming sites with popup and ad blocking",
+                                icon = Icons.Rounded.Public,
+                                isTablet = isTablet,
+                                onClick = { WebBrowserNavigator.open() },
                             )
                         }
                     }

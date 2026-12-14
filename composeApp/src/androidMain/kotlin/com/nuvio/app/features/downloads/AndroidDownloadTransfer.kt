@@ -32,15 +32,28 @@ internal suspend fun transferAndroidDownload(
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
 ): Unit = coroutineScope {
     val activeCall = AtomicReference<Call?>()
+    val p2pRequest = parseP2pDownloadUrl(item.sourceUrl)
+    val p2pSession = if (p2pRequest != null) P2pDownloadSession() else null
     val transfer = async(Dispatchers.IO) {
         try {
             require(File(item.fileName).name == item.fileName && item.fileName.isNotBlank())
             var offset = sink.length()
             var restarted = false
+            // Torrents are read from a local address that the torrent engine serves.
+            val requestUrl = if (p2pRequest != null && p2pSession != null) {
+                p2pSession.start(p2pRequest)
+            } else {
+                item.sourceUrl
+            }
+            val httpClient = if (p2pRequest != null) {
+                client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
+            } else {
+                client
+            }
 
             while (true) {
                 ensureActive()
-                val request = Request.Builder().url(item.sourceUrl).apply {
+                val request = Request.Builder().url(requestUrl).apply {
                     item.sourceHeaders.forEach { (key, value) ->
                         if (!key.equals("Range", true) && !key.equals("If-Range", true) &&
                             !key.equals("Accept-Encoding", true)) header(key, value)
@@ -51,7 +64,7 @@ internal suspend fun transferAndroidDownload(
                         validator?.let { header("If-Range", it) }
                     }
                 }.build()
-                val call = client.newCall(request)
+                val call = httpClient.newCall(request)
                 activeCall.set(call)
                 ensureActive()
                 call.execute().use { response ->
@@ -100,6 +113,8 @@ internal suspend fun transferAndroidDownload(
             // Closing a cancelled HTTP call throws IOException from its blocking read.
             ensureActive()
             throw error
+        } finally {
+            p2pSession?.stop()
         }
     }
     try {

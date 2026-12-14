@@ -23,7 +23,11 @@ internal data class DownloadQueuePolicy(
         return items
             .filter { it.status == DownloadStatus.Queued }
             .sortedWith(queueOrder)
-            .firstOrNull { canStart(it.showKey, downloading) }
+            .firstOrNull { candidate ->
+                canStart(candidate.showKey, downloading) &&
+                    // The torrent engine serves one stream at a time.
+                    (!candidate.isP2pDownload || downloading.none { it.isP2pDownload })
+            }
     }
 
     companion object {

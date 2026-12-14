@@ -186,6 +186,7 @@ internal class PlayerScreenRuntime(
     var isScrubbingTimeline by mutableStateOf(false)
     var isTouchingTimeline by mutableStateOf(false)
     var scrubbingPositionMs by mutableStateOf<Long?>(null)
+    var abruptEndPositionMs by mutableStateOf<Long?>(null)
     var pausedOverlayVisible by mutableStateOf(false)
     var gestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     var liveGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
@@ -213,6 +214,7 @@ internal class PlayerScreenRuntime(
     var lastAddonPlayerAction: AddonPlayerAction? = null
 
     var showSourcesPanel by mutableStateOf(false)
+    var showNowPlayingPanel by mutableStateOf(false)
     var showQualityPanel by mutableStateOf(false)
     var showSpeedPanel by mutableStateOf(false)
     var showEpisodesPanel by mutableStateOf(false)
@@ -290,7 +292,7 @@ internal class PlayerScreenRuntime(
     var showPartyChat by mutableStateOf(false)
     val isPanelOpen: Boolean
         get() = showAudioModal || showSubtitleModal || showVideoSettingsModal || showToolbarCustomizer ||
-            showStreamInfo || showPartyPanel || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
+            showStreamInfo || showPartyPanel || showSourcesPanel || showNowPlayingPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
             showChaptersPanel || showQualityPanel || showSpeedPanel || showLiveChannelsPanel ||
             showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet
@@ -351,6 +353,7 @@ internal class PlayerScreenRuntime(
             showStreamInfo ||
             showUserRatingSheet ||
             showSourcesPanel ||
+            showNowPlayingPanel ||
             showQualityPanel ||
             showSpeedPanel ||
             showEpisodesPanel ||

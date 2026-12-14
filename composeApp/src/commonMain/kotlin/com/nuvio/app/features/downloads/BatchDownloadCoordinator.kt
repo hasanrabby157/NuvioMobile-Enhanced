@@ -43,6 +43,10 @@ data class PlannedEpisodeItem(
     val allAvailableStreams: List<StreamItem> = emptyList(),
     val resolutionLabel: String? = null,
     val sizeBytes: Long? = null,
+    /** How this episode's source compares with the one picked for another episode; null when not matched. */
+    val matchStatus: SourceMatchStatus? = null,
+    /** True when the user chose this episode's source by hand, so matching never replaces it. */
+    val isManualPick: Boolean = false,
 )
 
 sealed interface BatchDialogStep {
@@ -71,6 +75,8 @@ data class BatchDownloadPlan(
     val visibleSeason: Int = availableSeasons.firstOrNull() ?: 0,
     val seasonPlans: Map<Int, PlannedSeasonEpisodes> = emptyMap(),
     val isSingleTitle: Boolean = false,
+    /** The source the user chose to copy to the other episodes; later seasons are matched to it as they load. */
+    val sourcePreferenceStream: StreamItem? = null,
 ) {
     val totalSelectedCount: Int
         get() = selectedEpisodeKeys.size
@@ -369,8 +375,10 @@ object BatchDownloadCoordinator {
                                 else if (selection == null) {
                                     item.copy(allAvailableStreams = streams, status = EpisodePlanStatus.NoSourceFound)
                                 } else {
-                                    item.withSelectedStream(selection.stream, selection.facts, selection.sizeBytes)
+                                    val picked = item.withSelectedStream(selection.stream, selection.facts, selection.sizeBytes)
                                         .copy(allAvailableStreams = streams)
+                                    val preference = _activePlan.value?.sourcePreferenceStream
+                                    if (preference != null && !item.isManualPick) picked.matchedTo(preference) else picked
                                 }
                             }
                         } finally {
@@ -387,12 +395,45 @@ object BatchDownloadCoordinator {
         }
     }
 
-    fun overrideEpisodeStream(season: Int, episode: MetaVideo, stream: StreamItem) {
+    /**
+     * Sets one episode's source by hand. With [applyToAll], every other episode with loaded sources
+     * is matched to it: an exact twin when there is one, otherwise the closest file in the same addon.
+     */
+    fun overrideEpisodeStream(season: Int, episode: MetaVideo, stream: StreamItem, applyToAll: Boolean = false) {
         val plan = _activePlan.value ?: return
         val facts = DebridStreamMetadata.facts(stream, DebridStreamPreferences())
         updateEpisode(plan.meta.id, season, episode) {
             it.withSelectedStream(stream, facts, StreamSourcePrefillSelector.sizeBytes(stream))
+                .copy(isManualPick = true, matchStatus = null)
         }
+        if (!applyToAll || plan.isSingleTitle) return
+        _activePlan.update { current ->
+            if (current == null || current.meta.id != plan.meta.id) return@update current
+            current.copy(
+                sourcePreferenceStream = stream,
+                seasonPlans = current.seasonPlans.mapValues { (_, seasonPlan) ->
+                    seasonPlan.copy(
+                        episodes = seasonPlan.episodes.map { item ->
+                            if (item.isManualPick || item.status != EpisodePlanStatus.Ready) item else item.matchedTo(stream)
+                        },
+                    )
+                },
+            )
+        }
+    }
+
+    /** Switches this episode to the source that best matches [preferred], or marks that none was found. */
+    private fun PlannedEpisodeItem.matchedTo(preferred: StreamItem): PlannedEpisodeItem {
+        if (allAvailableStreams.isEmpty()) return this
+        val preferredFacts = DebridStreamMetadata.facts(preferred, DebridStreamPreferences())
+        val match = findSourceMatch(
+            candidates = allAvailableStreams,
+            preferred = preferred,
+            preferredFacts = preferredFacts,
+            preferredSize = StreamSourcePrefillSelector.sizeBytes(preferred),
+        ) ?: return copy(matchStatus = SourceMatchStatus.NoMatch)
+        val facts = DebridStreamMetadata.facts(match.stream, DebridStreamPreferences())
+        return withSelectedStream(match.stream, facts).copy(matchStatus = match.status)
     }
 
     private fun PlannedEpisodeItem.withSelectedStream(stream: StreamItem, facts: DebridStreamFacts, sizeBytes: Long? = null) = copy(

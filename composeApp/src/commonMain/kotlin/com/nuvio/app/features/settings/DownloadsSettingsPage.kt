@@ -1,9 +1,5 @@
 package com.nuvio.app.features.settings
 
-import com.nuvio.app.features.downloads.SmartDownloadsSettings
-import nuvio.composeapp.generated.resources.smart_downloads_trigger_title
-import nuvio.composeapp.generated.resources.smart_downloads_trigger_option_start
-import nuvio.composeapp.generated.resources.smart_downloads_trigger_option_percent
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,11 +10,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.downloads.DownloadConcurrencyLimit
 import com.nuvio.app.features.downloads.DownloadPreferredResolution
 import com.nuvio.app.features.downloads.DownloadsSettingsRepository
+import com.nuvio.app.features.downloads.SmartDownloadsSettings
 import com.nuvio.app.isIos
-import nuvio.composeapp.generated.resources.smart_downloads_description
-import nuvio.composeapp.generated.resources.smart_downloads_title
-import nuvio.composeapp.generated.resources.smart_downloads_auto_next_title
-import nuvio.composeapp.generated.resources.smart_downloads_auto_delete_title
 import nuvio.composeapp.generated.resources.downloads_legacy_mode_description
 import nuvio.composeapp.generated.resources.downloads_legacy_mode_title
 import nuvio.composeapp.generated.resources.Res
@@ -35,7 +28,12 @@ import nuvio.composeapp.generated.resources.settings_downloads_location_title
 import nuvio.composeapp.generated.resources.downloads_max_concurrent_title
 import nuvio.composeapp.generated.resources.downloads_max_series_episode_concurrent_title
 import nuvio.composeapp.generated.resources.smart_downloads_auto_delete_description
+import nuvio.composeapp.generated.resources.smart_downloads_auto_delete_settings_title
 import nuvio.composeapp.generated.resources.smart_downloads_auto_next_description
+import nuvio.composeapp.generated.resources.smart_downloads_auto_next_settings_title
+import nuvio.composeapp.generated.resources.smart_downloads_trigger_option_percent
+import nuvio.composeapp.generated.resources.smart_downloads_trigger_option_start
+import nuvio.composeapp.generated.resources.smart_downloads_trigger_title
 import org.jetbrains.compose.resources.pluralStringResource
 import nuvio.composeapp.generated.resources.downloads_count
 import nuvio.composeapp.generated.resources.downloads_episodes_count
@@ -53,10 +51,18 @@ internal fun LazyListScope.downloadsSettingsContent(
         val preferredResolution by DownloadsSettingsRepository.preferredResolution.collectAsStateWithLifecycle()
         val concurrencyLimits by DownloadsSettingsRepository.concurrencyLimits.collectAsStateWithLifecycle()
         val legacyDownloads by DownloadsSettingsRepository.legacyDownloads.collectAsStateWithLifecycle()
-        val smartDownloads by DownloadsSettingsRepository.smartDownloadsPreferences.collectAsStateWithLifecycle()
+        val smartDownloads by DownloadsSettingsRepository.smartDownloads.collectAsStateWithLifecycle()
         var showPicker by remember { mutableStateOf(false) }
         var showResolutionDialog by remember { mutableStateOf(false) }
         var showSmartTriggerDialog by remember { mutableStateOf(false) }
+
+        val formatTriggerLabel: @Composable (Int) -> String = { percent ->
+            if (percent == SmartDownloadsSettings.START_TRIGGER_PERCENT) {
+                stringResource(Res.string.smart_downloads_trigger_option_start)
+            } else {
+                stringResource(Res.string.smart_downloads_trigger_option_percent, percent)
+            }
+        }
 
         SettingsSection(
             title = stringResource(Res.string.compose_settings_root_downloads_title),
@@ -64,37 +70,27 @@ internal fun LazyListScope.downloadsSettingsContent(
         ) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsSwitchRow(
-                    title = stringResource(Res.string.smart_downloads_title),
-                    description = stringResource(Res.string.smart_downloads_description),
-                    checked = smartDownloads.enabled,
+                    title = stringResource(Res.string.smart_downloads_auto_delete_settings_title),
+                    description = stringResource(Res.string.smart_downloads_auto_delete_description),
+                    checked = smartDownloads.autoDeleteWatched,
                     isTablet = isTablet,
-                    onCheckedChange = DownloadsSettingsRepository::setSmartDownloadsEnabled,
+                    onCheckedChange = DownloadsSettingsRepository::setSmartAutoDeleteWatched,
                 )
-                if (smartDownloads.enabled) {
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.smart_downloads_auto_next_settings_title),
+                    description = stringResource(Res.string.smart_downloads_auto_next_description),
+                    checked = smartDownloads.autoDownloadNext,
+                    isTablet = isTablet,
+                    onCheckedChange = DownloadsSettingsRepository::setSmartAutoDownloadNext,
+                )
+                if (smartDownloads.autoDownloadNext) {
                     SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.smart_downloads_auto_next_title),
-                        description = stringResource(Res.string.smart_downloads_auto_next_description),
-                        checked = smartDownloads.autoDownloadNext,
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.smart_downloads_trigger_title),
+                        description = formatTriggerLabel(smartDownloads.autoDownloadTriggerPercent),
                         isTablet = isTablet,
-                        onCheckedChange = DownloadsSettingsRepository::setSmartAutoDownloadNext,
-                    )
-                    if (smartDownloads.autoDownloadNext) {
-                        SettingsGroupDivider(isTablet = isTablet)
-                        SettingsNavigationRow(
-                            title = stringResource(Res.string.smart_downloads_trigger_title),
-                            description = smartTriggerLabel(smartDownloads.autoDownloadTriggerPercent),
-                            isTablet = isTablet,
-                            onClick = { showSmartTriggerDialog = true },
-                        )
-                    }
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.smart_downloads_auto_delete_title),
-                        description = stringResource(Res.string.smart_downloads_auto_delete_description),
-                        checked = smartDownloads.autoDeleteWatched,
-                        isTablet = isTablet,
-                        onCheckedChange = DownloadsSettingsRepository::setSmartAutoDeleteWatched,
+                        onClick = { showSmartTriggerDialog = true },
                     )
                 }
                 SettingsGroupDivider(isTablet = isTablet)
@@ -160,13 +156,12 @@ internal fun LazyListScope.downloadsSettingsContent(
             }
         }
 
-
         if (showSmartTriggerDialog) {
             SettingsChoiceDialog(
                 title = stringResource(Res.string.smart_downloads_trigger_title),
                 options = SmartDownloadsSettings.TRIGGER_PERCENT_OPTIONS,
                 selected = smartDownloads.autoDownloadTriggerPercent,
-                label = { smartTriggerLabel(it) },
+                label = formatTriggerLabel,
                 onSelect = {
                     DownloadsSettingsRepository.setSmartAutoDownloadTriggerPercent(it)
                     showSmartTriggerDialog = false
@@ -251,11 +246,3 @@ private fun ConcurrencyLimitRow(
         )
     }
 }
-
-@Composable
-private fun smartTriggerLabel(percent: Int): String =
-    if (percent == SmartDownloadsSettings.START_TRIGGER_PERCENT) {
-        stringResource(Res.string.smart_downloads_trigger_option_start)
-    } else {
-        stringResource(Res.string.smart_downloads_trigger_option_percent, percent)
-    }

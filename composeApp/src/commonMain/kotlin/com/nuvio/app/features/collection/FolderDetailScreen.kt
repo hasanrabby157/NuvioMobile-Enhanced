@@ -1,5 +1,8 @@
 package com.nuvio.app.features.collection
 
+import com.nuvio.app.features.watched.withoutWatched
+import com.nuvio.app.features.watched.rememberHideWatchedEnabled
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +90,15 @@ fun FolderDetailScreen(
         WatchedRepository.ensureLoaded()
         WatchedRepository.uiState
     }.collectAsState()
+    val hideWatched = rememberHideWatchedEnabled()
+    val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsState()
+    val visibleUiState = remember(uiState, hideWatched, watchedUiState.watchedKeys, fullyWatchedSeriesKeys) {
+        if (hideWatched) {
+            uiState.withoutWatched(watchedUiState.watchedKeys, fullyWatchedSeriesKeys)
+        } else {
+            uiState
+        }
+    }
     val folder = uiState.folder
     val useNativeNavigation = LocalUseNativeNavigation.current
     val coverImageUrl = folder?.coverImageUrl?.takeIf { it.isNotBlank() }
@@ -175,7 +187,7 @@ fun FolderDetailScreen(
 
         when (uiState.viewMode) {
             FolderViewMode.TABBED_GRID -> TabbedGridContent(
-                uiState = uiState,
+                uiState = visibleUiState,
                 watchedKeys = watchedUiState.watchedKeys,
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onTabSelected = { FolderDetailRepository.selectTab(it) },
@@ -184,6 +196,8 @@ fun FolderDetailScreen(
             FolderViewMode.ROWS -> RowsContent(
                 uiState = uiState,
                 watchedKeys = watchedUiState.watchedKeys,
+                hideWatched = hideWatched,
+                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onCatalogClick = onCatalogClick,
                 onPosterClick = onPosterClick,
@@ -191,6 +205,8 @@ fun FolderDetailScreen(
             FolderViewMode.FOLLOW_LAYOUT -> RowsContent(
                 uiState = uiState,
                 watchedKeys = watchedUiState.watchedKeys,
+                hideWatched = hideWatched,
+                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onCatalogClick = onCatalogClick,
                 onPosterClick = onPosterClick,
@@ -332,11 +348,25 @@ private fun TabbedGridContent(
 private fun RowsContent(
     uiState: FolderDetailUiState,
     watchedKeys: Set<String>,
+    hideWatched: Boolean,
+    fullyWatchedSeriesKeys: Set<String>,
     modifier: Modifier = Modifier,
     onCatalogClick: (HomeCatalogSection) -> Unit,
     onPosterClick: (MetaPreview) -> Unit,
 ) {
-    val sections = FolderDetailRepository.getCatalogSectionsForRows()
+    val allSections = FolderDetailRepository.getCatalogSectionsForRows()
+    val sections = if (hideWatched) {
+        allSections.mapNotNull { section ->
+            val visible = section.items.withoutWatched(watchedKeys, fullyWatchedSeriesKeys)
+            when {
+                visible === section.items -> section
+                visible.isEmpty() -> null
+                else -> section.copy(items = visible)
+            }
+        }
+    } else {
+        allSections
+    }
 
     if (uiState.isLoading && sections.isEmpty()) {
         LoadingIndicator()
@@ -369,6 +399,7 @@ private fun RowsContent(
                     null
                 },
                 watchedKeys = watchedKeys,
+                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                 onPosterClick = { onPosterClick(it) },
             )
         }

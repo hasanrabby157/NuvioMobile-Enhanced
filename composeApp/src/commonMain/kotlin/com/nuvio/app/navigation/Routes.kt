@@ -88,6 +88,12 @@ data class PartyRoute(
 ) : SettingsDestinationRoute
 
 @Serializable
+data class WebBrowserRoute(override val title: String = "") : AppRoute {
+    override val hidesNavigationBar: Boolean
+        get() = true
+}
+
+@Serializable
 data class DownloadsRoute(override val title: String = "") : AppRoute {
     override val preferredTabName: String
         get() = "Library"

@@ -1,5 +1,7 @@
 package com.nuvio.app.features.search
 
+import com.nuvio.app.features.watched.withoutWatched
+
 import androidx.compose.ui.graphics.Color
 import com.nuvio.app.core.ui.background.appBackgroundCover
 import androidx.compose.foundation.clickable
@@ -142,6 +144,20 @@ fun SearchScreen(
     val recentSearches by SearchHistoryRepository.uiState.collectAsStateWithLifecycle()
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
+    // Hide Watched applies to Discover only. Search results are never filtered.
+    val hideWatched = homeCatalogSettingsUiState.hideWatchedContent
+    val visibleDiscoverUiState = remember(discoverUiState, hideWatched, watchedUiState.watchedKeys, fullyWatchedSeriesKeys) {
+        if (hideWatched) {
+            val visibleItems = discoverUiState.items.withoutWatched(watchedUiState.watchedKeys, fullyWatchedSeriesKeys)
+            discoverUiState.copy(
+                items = visibleItems,
+                // While more pages are coming and everything so far is hidden, show the skeleton, not "empty".
+                isLoading = discoverUiState.isLoading || (visibleItems.isEmpty() && discoverUiState.canLoadMore),
+            )
+        } else {
+            discoverUiState
+        }
+    }
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,7 +201,7 @@ fun SearchScreen(
         }
     }
 
-    ScreenActivityEffect(listState, query, discoverUiState.canLoadMore, discoverUiState.isLoading) { screenActive ->
+    ScreenActivityEffect(listState, query, discoverUiState.canLoadMore, discoverUiState.isLoading, visibleDiscoverUiState.items.size) { screenActive ->
         if (!screenActive || query.isNotBlank()) return@ScreenActivityEffect
 
         snapshotFlow { listState.layoutInfo }
@@ -356,7 +372,7 @@ fun SearchScreen(
                         }
                     }
                     discoverContent(
-                        state = discoverUiState,
+                        state = visibleDiscoverUiState,
                         isSourceLoading = addonManifestsLoading,
                         columns = discoverColumns,
                         networkCondition = networkStatusUiState.condition,

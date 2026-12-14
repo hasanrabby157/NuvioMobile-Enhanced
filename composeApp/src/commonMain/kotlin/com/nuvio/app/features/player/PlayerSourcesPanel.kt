@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -9,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
@@ -35,6 +37,7 @@ fun PlayerSourcesPanel(
     onReload: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    errorMessage: String? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val contentLabel = if (currentSeason != null && currentEpisode != null) {
@@ -57,7 +60,7 @@ fun PlayerSourcesPanel(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             PlayerPanelHeader(
                 title = stringResource(Res.string.compose_player_panel_sources),
@@ -68,17 +71,28 @@ fun PlayerSourcesPanel(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(2.dp))
 
-            Text(
-                text = contentLabel,
-                color = tokens.colors.textSecondary,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (errorMessage != null) {
+                val reason = errorMessage.lines().map { it.trim() }.lastOrNull { it.isNotEmpty() } ?: errorMessage
+                Text(
+                    text = "Source failed · $reason",
+                    color = Color(0xFFFF6B6B),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = contentLabel,
+                    color = tokens.colors.textSecondary,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(4.dp))
 
             PlayerProviderFilterRow(
                 streamsUiState = streamsUiState,
@@ -86,12 +100,13 @@ fun PlayerSourcesPanel(
                 onRefresh = onReload,
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(2.dp))
 
             PlayerStreamList(
                 streamsUiState = streamsUiState,
                 onStreamSelected = onStreamSelected,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 2.dp, top = 4.dp, end = 2.dp, bottom = 8.dp),
                 currentStream = currentStream,
                 currentLabel = stringResource(Res.string.compose_player_playing),
             )

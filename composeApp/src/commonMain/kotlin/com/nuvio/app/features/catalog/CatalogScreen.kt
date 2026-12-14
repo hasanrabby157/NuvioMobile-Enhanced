@@ -1,5 +1,7 @@
 package com.nuvio.app.features.catalog
 
+import com.nuvio.app.features.watched.withoutWatched
+
 import com.nuvio.app.core.ui.background.appBackgroundCover
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -92,6 +94,14 @@ fun CatalogScreen(
         WatchedRepository.uiState
     }.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
+    val hideWatched = homeCatalogSettingsUiState.hideWatchedContent
+    val visibleItems = remember(uiState.items, hideWatched, watchedUiState.watchedKeys, fullyWatchedSeriesKeys) {
+        if (hideWatched) {
+            uiState.items.withoutWatched(watchedUiState.watchedKeys, fullyWatchedSeriesKeys)
+        } else {
+            uiState.items
+        }
+    }
     val initialScrollPosition = remember(
         target,
         homeCatalogSettingsUiState.hideUnreleasedContent,
@@ -125,7 +135,7 @@ fun CatalogScreen(
             }
     }
 
-    LaunchedEffect(gridState, uiState.canLoadMore, uiState.isLoading) {
+    LaunchedEffect(gridState, uiState.canLoadMore, uiState.isLoading, visibleItems.size) {
         snapshotFlow { gridState.layoutInfo }
             .map { layoutInfo ->
                 val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -182,7 +192,7 @@ fun CatalogScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                if (uiState.items.isEmpty() && uiState.isLoading) {
+                if (visibleItems.isEmpty() && (uiState.isLoading || (hideWatched && uiState.canLoadMore))) {
                     items(columns * 3) {
                         SkeletonPoster(
                             modifier = Modifier.fillMaxWidth(),
@@ -190,7 +200,7 @@ fun CatalogScreen(
                             showLabels = !posterCardStyle.hideLabelsEnabled,
                         )
                     }
-                } else if (uiState.items.isEmpty()) {
+                } else if (visibleItems.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         CatalogEmptyState(
                             errorMessage = uiState.errorMessage,
@@ -206,7 +216,7 @@ fun CatalogScreen(
                     }
                 } else {
                     items(
-                        items = uiState.items.withDuplicateSafeLazyKeys { item -> item.stableKey() },
+                        items = visibleItems.withDuplicateSafeLazyKeys { item -> item.stableKey() },
                         key = { item -> item.lazyKey },
                     ) { keyedItem ->
                         val item = keyedItem.value

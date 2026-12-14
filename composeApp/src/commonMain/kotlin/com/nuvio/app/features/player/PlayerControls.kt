@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Groups
@@ -162,6 +163,7 @@ internal fun PlayerControlsShell(
     onOrientationToggleClick: (() -> Unit)? = null,
     isPortraitPlayback: Boolean = false,
     onInfoClick: (() -> Unit)? = null,
+    onSourceInfoClick: (() -> Unit)? = null,
     onRateClick: (() -> Unit)? = null,
     userRating: Int? = null,
     onSourcesClick: (() -> Unit)? = null,
@@ -313,6 +315,7 @@ internal fun PlayerControlsShell(
                     onOrientationToggleClick = onOrientationToggleClick,
                     isPortraitPlayback = isPortraitPlayback,
                     onInfoClick = onInfoClick,
+                    onSourceInfoClick = onSourceInfoClick,
                     onRateClick = onRateClick,
                     userRating = userRating,
                     onOpenInExternalPlayer = onOpenInExternalPlayer,
@@ -343,6 +346,7 @@ internal fun PlayerControlsShell(
                         onPictureInPictureClick = onPictureInPictureClick,
                         onDiscTitlesClick = onDiscTitlesClick,
                         onCustomizeToolbarClick = onCustomizeToolbarClick,
+                        onSourceInfoClick = onSourceInfoClick,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .windowInsetsPadding(playerToolbarTopInsets(metrics))
@@ -550,6 +554,7 @@ private fun PlayerHeader(
     onOrientationToggleClick: (() -> Unit)? = null,
     isPortraitPlayback: Boolean = false,
     onInfoClick: (() -> Unit)?,
+    onSourceInfoClick: (() -> Unit)?,
     onRateClick: (() -> Unit)? = null,
     userRating: Int? = null,
     onOpenInExternalPlayer: (() -> Unit)?,
@@ -790,6 +795,15 @@ private fun PlayerHeader(
                                     }
                                 }
                                 LegacyTopButton.LOCK -> {
+                                    if (onSourceInfoClick != null && !isLocked) {
+                                        PlayerHeaderIconButton(
+                                            icon = Icons.Rounded.Link,
+                                            contentDescription = "Now playing source",
+                                            buttonSize = metrics.headerIconSize + 16.dp,
+                                            iconSize = metrics.headerIconSize,
+                                            onClick = onSourceInfoClick,
+                                        )
+                                    }
                                     PlayerHeaderIconButton(
                                         icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                                         contentDescription = if (isLocked) {

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.SkeletonBlock
 import com.nuvio.app.features.debrid.DebridProviders
 import androidx.compose.ui.graphics.compositeOver
@@ -49,8 +50,13 @@ import com.nuvio.app.core.ui.glass.isAmbientLiquidGlassActive
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import com.nuvio.app.features.usenet.isLabelBadge
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.streams_last_used
+import org.jetbrains.compose.resources.stringResource
 
 internal val LocalStreamHighlight = staticCompositionLocalOf<(StreamItem) -> String?> { { null } }
+
+internal val LocalLastUsedStream = staticCompositionLocalOf<(StreamItem) -> Boolean> { { false } }
 
 internal data class SharedStream(
     val label: String,
@@ -73,8 +79,12 @@ internal fun StreamCard(
     isCurrent: Boolean = false,
     currentLabel: String? = null,
     outlined: Boolean = false,
+    compact: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
+    val cardStyle = SmartStreamSettingsRepository.state.collectAsStateWithLifecycle().value.cardStyle
+    val shownStream = remember(stream, cardStyle) { stream.withCardStyle(cardStyle) }
+    val lastUsed = !isCurrent && LocalLastUsedStream.current(stream)
     val cardShape = RoundedCornerShape(12.dp)
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
     val labelBadges = stream.badges.filter { it.isLabelBadge() }
@@ -83,7 +93,7 @@ internal fun StreamCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
+            .heightIn(min = if (compact) 0.dp else 68.dp)
             .shadow(
                 elevation = 2.dp,
                 shape = cardShape,
@@ -123,7 +133,7 @@ internal fun StreamCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(14.dp),
+            .padding(if (compact) 8.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -138,12 +148,16 @@ internal fun StreamCard(
             }
 
             StreamNameWithInstantService(
-                stream = stream,
+                stream = shownStream,
                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
             ) {
                 if (isCurrent && !currentLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     CurrentStreamBadge(label = currentLabel)
+                }
+                if (lastUsed) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    LastUsedStreamBadge()
                 }
                 if (partyLabel != null) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -158,14 +172,14 @@ internal fun StreamCard(
                 }
             }
 
-            val subtitle = stream.streamSubtitle
+            val subtitle = shownStream.streamSubtitle
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        lineHeight = if (compact) 15.sp else 18.sp,
                         shadow = streamGlassTextShadow(),
                     ),
                     color = Color.White,
@@ -328,6 +342,27 @@ private fun CurrentStreamBadge(label: String) {
         )
     }
 }
+
+@Composable
+private fun LastUsedStreamBadge() {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(LastUsedBadgeColor)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(Res.string.streams_last_used).uppercase(),
+            color = Color.Black,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+private val LastUsedBadgeColor = Color(0xFFF5C84C)
 
 internal const val StreamGlassTintAlpha = 0.45f
 

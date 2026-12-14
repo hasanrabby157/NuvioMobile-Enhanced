@@ -222,8 +222,8 @@ internal fun PlayerProviderFilterRow(
         onRefresh = onRefresh,
         isRefreshing = streamsUiState.isAnyLoading || streamsUiState.groups.any { it.isLoading },
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        spacing = 16.dp,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+        spacing = 8.dp,
         refreshChip = { isLoading, onClick ->
             val rotation = rememberRefreshRotation(isLoading)
             AddonFilterChip(
@@ -278,21 +278,21 @@ private fun AddonFilterChip(
                 RoundedCornerShape(20.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = contentColor,
-                modifier = Modifier.size(20.dp).then(iconModifier),
+                modifier = Modifier.size(18.dp).then(iconModifier),
             )
         } else {
             Text(
                 text = label,
                 modifier = Modifier.shimmer(isLoading),
                 color = contentColor,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
             )

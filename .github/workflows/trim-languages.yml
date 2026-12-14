@@ -1,0 +1,60 @@
+name: Trim unused languages
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "Languages to keep, space separated (example: bn). English is always kept."
+        default: "bn"
+
+permissions:
+  contents: write
+
+jobs:
+  trim:
+    name: Remove unused translations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Remove other languages
+        env:
+          KEEP: ${{ inputs.keep }}
+        run: |
+          set -euo pipefail
+          dir=composeApp/src/commonMain/composeResources
+          removed=0
+          for d in "${dir}"/values-*; do
+            [ -d "${d}" ] || continue
+            code="${d##*/values-}"
+            # Only language folders such as bn, fr or pt-rBR. Theme and density folders are left alone.
+            if ! printf '%s' "${code}" | grep -Eq '^[a-z]{2,3}(-r[A-Z]{2,3})?$'; then
+              continue
+            fi
+            keep_it=0
+            for k in ${KEEP}; do
+              if [ "${code}" = "${k}" ]; then keep_it=1; fi
+            done
+            if [ "${keep_it}" -eq 0 ]; then
+              git rm -r -q "${d}"
+              echo "removed ${code}"
+              removed=$((removed + 1))
+            else
+              echo "kept ${code}"
+            fi
+          done
+          echo "Removed ${removed} language folders."
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          if git diff --cached --quiet; then
+            echo "Nothing to remove."
+          else
+            git commit -m "Remove unused translations"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

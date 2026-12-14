@@ -1,5 +1,8 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.features.downloads.p2pDownloadUrlOrNull
+import com.nuvio.app.features.downloads.sizeFromText
+
 import com.nuvio.app.features.debrid.DebridStreamFacts
 import com.nuvio.app.features.debrid.DebridStreamMetadata
 import com.nuvio.app.features.debrid.DebridStreamPreferences
@@ -37,8 +40,10 @@ internal object StreamSourcePrefillSelector {
         streams: List<StreamItem>,
         preferredResolution: DownloadPreferredResolution = DownloadPreferredResolution.DEFAULT,
     ): StreamSelectionResult? {
-        val candidates = streams
-            .filter(::isDownloadCapable)
+        // Torrents that need the built-in engine only count when nothing else can be downloaded.
+        val downloadable = streams.filter(::isDownloadCapable)
+        val pool = downloadable.ifEmpty { streams.filter { it.p2pDownloadUrlOrNull() != null } }
+        val candidates = pool
             .mapIndexed { index, stream ->
                 Candidate(
                     index = index,
@@ -56,6 +61,10 @@ internal object StreamSourcePrefillSelector {
             ?: return null
         return StreamSelectionResult(stream = selected.stream, facts = selected.facts, sizeBytes = selected.size)
     }
+
+    /** Whether the batch downloader can fetch this source: a direct link, a debrid link or a torrent. */
+    internal fun canDownload(stream: StreamItem): Boolean =
+        isDownloadCapable(stream) || stream.p2pDownloadUrlOrNull() != null
 
     private fun isDownloadCapable(stream: StreamItem): Boolean {
         return isDownloadableDirectUrl(stream.playableDirectUrl) ||
@@ -77,6 +86,7 @@ internal object StreamSourcePrefillSelector {
     fun sizeBytes(stream: StreamItem): Long? =
         stream.clientResolve?.stream?.raw?.size?.takeIf(::isPlausibleFileSize)
             ?: stream.behaviorHints.videoSize?.takeIf(::isPlausibleFileSize)
+            ?: stream.sizeFromText()?.takeIf(::isPlausibleFileSize)
 }
 
 fun StreamItem.isResolverDependent(): Boolean =

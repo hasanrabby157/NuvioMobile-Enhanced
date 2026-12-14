@@ -51,6 +51,9 @@ internal data class HomeCatalogSettingsUiState(
     val heroTrailerStartUnmuted: Boolean = false,
     val showCatalogType: Boolean = true,
     val hideUnreleasedContent: Boolean = false,
+    val hideWatchedContent: Boolean = false,
+    /** Manifest URLs of the addons that search queries; empty means every addon. */
+    val searchAddonUrls: List<String> = emptyList(),
     val items: List<HomeCatalogSettingsItem> = emptyList(),
 ) {
     val signature: String
@@ -68,6 +71,10 @@ internal data class HomeCatalogSettingsUiState(
             append(showCatalogType)
             append('|')
             append(hideUnreleasedContent)
+            append('|')
+            append(hideWatchedContent)
+            append('|')
+            append(searchAddonUrls.joinToString(","))
             append('|')
             append(
                 items.joinToString(separator = "|") { item ->
@@ -146,6 +153,8 @@ private data class StoredHomeCatalogSettingsPayload(
     val heroTrailerStartUnmuted: Boolean = false,
     val showCatalogType: Boolean = true,
     val hideUnreleasedContent: Boolean = false,
+    val hideWatchedContent: Boolean = false,
+    val searchAddonUrls: List<String> = emptyList(),
     val items: List<StoredHomeCatalogPreference> = emptyList(),
     val heroSourcesChosen: Boolean? = null,
 )
@@ -184,6 +193,8 @@ object HomeCatalogSettingsRepository {
     private var heroTrailerStartUnmuted = false
     private var showCatalogType = true
     private var hideUnreleasedContent = false
+    private var hideWatchedContent = false
+    private var searchAddonUrls: List<String> = emptyList()
     private var heroSourcesChosen = false
 
     fun onProfileChanged() {
@@ -196,6 +207,8 @@ object HomeCatalogSettingsRepository {
         heroTrailerStartUnmuted = false
         showCatalogType = true
         hideUnreleasedContent = false
+        hideWatchedContent = false
+        searchAddonUrls = emptyList()
         heroSourcesChosen = false
         definitions = emptyList()
         collectionDefinitions = emptyList()
@@ -218,6 +231,8 @@ object HomeCatalogSettingsRepository {
         heroTrailerStartUnmuted = false
         showCatalogType = true
         hideUnreleasedContent = false
+        hideWatchedContent = false
+        searchAddonUrls = emptyList()
         heroSourcesChosen = false
         _uiState.value = HomeCatalogSettingsUiState()
     }
@@ -349,6 +364,25 @@ object HomeCatalogSettingsRepository {
         HomeCatalogSettingsSyncService.triggerPush()
     }
 
+    /** Which addons search queries. An empty list means every addon. Stored locally. */
+    fun setSearchAddonUrls(urls: List<String>) {
+        ensureLoaded()
+        val cleaned = urls.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (searchAddonUrls == cleaned) return
+        searchAddonUrls = cleaned
+        publish()
+        persist()
+    }
+
+    /** Global "Hide Watched" switch. Stored locally; filtering happens in the UI layers. */
+    fun setHideWatchedContent(enabled: Boolean) {
+        ensureLoaded()
+        if (hideWatchedContent == enabled) return
+        hideWatchedContent = enabled
+        publish()
+        persist()
+    }
+
     fun setHeroSourceEnabled(key: String, enabled: Boolean) {
         ensureLoaded()
         if (!heroSourcesChosen) {
@@ -395,6 +429,8 @@ object HomeCatalogSettingsRepository {
         heroTrailerStartUnmuted = false
         showCatalogType = true
         hideUnreleasedContent = false
+        hideWatchedContent = false
+        searchAddonUrls = emptyList()
         heroSourcesChosen = false
         preferences = emptyMap()
         normalizePreferences()
@@ -501,6 +537,8 @@ object HomeCatalogSettingsRepository {
             heroTrailerStartUnmuted = parsedPayload.heroTrailerStartUnmuted
             showCatalogType = parsedPayload.showCatalogType
             hideUnreleasedContent = parsedPayload.hideUnreleasedContent
+            hideWatchedContent = parsedPayload.hideWatchedContent
+            searchAddonUrls = parsedPayload.searchAddonUrls
             preferences = parsedPayload.items.associateBy { it.key }
             heroSourcesChosen = parsedPayload.heroSourcesChosen ?: hasStoredHeroChoice(parsedPayload.items)
             publish()
@@ -628,6 +666,8 @@ object HomeCatalogSettingsRepository {
             heroTrailerStartUnmuted = heroTrailerStartUnmuted,
             showCatalogType = showCatalogType,
             hideUnreleasedContent = hideUnreleasedContent,
+            hideWatchedContent = hideWatchedContent,
+            searchAddonUrls = searchAddonUrls,
             items = items,
         )
     }
@@ -643,6 +683,8 @@ object HomeCatalogSettingsRepository {
                     heroTrailerStartUnmuted = heroTrailerStartUnmuted,
                     showCatalogType = showCatalogType,
                     hideUnreleasedContent = hideUnreleasedContent,
+                    hideWatchedContent = hideWatchedContent,
+                    searchAddonUrls = searchAddonUrls,
                     items = preferences.values.sortedBy { it.order },
                     heroSourcesChosen = heroSourcesChosen,
                 ),

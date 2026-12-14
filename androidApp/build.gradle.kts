@@ -51,6 +51,12 @@ val buildsReleaseApks = requestedTaskNames.any {
     it.startsWith("assemble", ignoreCase = true) && it.endsWith("Release", ignoreCase = true)
 }
 
+// Release builds would download a helper that only improves Compose crash-trace names. It is
+// not available for this Kotlin version, so it is switched off. App speed and size are unaffected.
+composeCompiler {
+    includeComposeMappingFile.set(false)
+}
+
 android {
     namespace = "com.nuvio.android"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -73,6 +79,12 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = releaseAppVersionCode
         versionName = releaseAppVersionName
+        // Optional: build only some CPU types, e.g. -Pnuvio.android.abis=arm64-v8a (debug builds only).
+        providers.gradleProperty("nuvio.android.abis").orNull?.takeUnless { buildsReleaseApks }?.let { list ->
+            ndk {
+                abiFilters += list.split(",").map(String::trim).filter(String::isNotEmpty)
+            }
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -111,6 +123,12 @@ android {
             keepDebugSymbols += "**/libnuvio_usenet.so"
             // Audio Sync uses the JNI API; these unused native APIs duplicate runtime code.
             excludes += listOf("lib/*/libsherpa-onnx-c-api.so", "lib/*/libsherpa-onnx-cxx-api.so")
+            // Left out to keep the app small: the Audio Sync speech engine and the Usenet engine.
+            excludes += listOf(
+                "lib/*/libonnxruntime.so",
+                "lib/*/libsherpa-onnx-jni.so",
+                "lib/*/libnuvio_usenet.so",
+            )
             pickFirsts += listOf(
                 "lib/*/libc++_shared.so",
                 "lib/*/libavcodec.so",
@@ -136,7 +154,13 @@ android {
         abi {
             isEnable = buildsReleaseApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include(
+                *(
+                    providers.gradleProperty("nuvio.android.abis").orNull
+                        ?.split(",")?.map(String::trim)?.filter(String::isNotEmpty)?.toTypedArray()
+                        ?: arrayOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+                    ),
+            )
             isUniversalApk = false
         }
     }
@@ -222,7 +246,11 @@ val rust = tasks.register<CargoNdkBuild>("buildRust") {
     workspace = native
     sources.from(fileTree(native) { exclude("target/**", "**/*.md") })
     crate = "aiostreams-native-android"
-    abis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    abis.set(
+        providers.gradleProperty("nuvio.android.abis")
+            .map { value -> value.split(",").map(String::trim).filter(String::isNotEmpty) }
+            .orElse(listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")),
+    )
     minSdk = libs.versions.android.minSdk.get().toInt()
     ndkVersion = androidComponents.sdkComponents.ndkDirectory.map { it.asFile.name }
     ndk = androidComponents.sdkComponents.ndkDirectory

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -93,6 +94,7 @@ internal fun PlayerToolbar(
     onPictureInPictureClick: (() -> Unit)? = null,
     onDiscTitlesClick: (() -> Unit)? = null,
     onCustomizeToolbarClick: (() -> Unit)? = null,
+    onSourceInfoClick: (() -> Unit)? = null,
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
@@ -147,6 +149,15 @@ internal fun PlayerToolbar(
                         description = stringResource(Res.string.settings_playback_toolbar_layout),
                         icon = Icons.Rounded.Build,
                         onClick = customize,
+                    )
+                }
+            }
+            onSourceInfoClick?.let { sourceInfo ->
+                if (!isLocked) {
+                    PlayerAction(
+                        description = "Now playing source",
+                        icon = Icons.Rounded.Link,
+                        onClick = sourceInfo,
                     )
                 }
             }

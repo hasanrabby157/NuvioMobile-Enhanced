@@ -138,6 +138,8 @@ import com.nuvio.app.features.library.toMetaPreview
 import com.nuvio.app.features.livetv.LiveTvChannel
 import com.nuvio.app.features.livetv.LiveTvRepository
 import com.nuvio.app.features.livetv.LiveTvVodPlayback
+import com.nuvio.app.features.webbrowser.WebBrowserNavigator
+import com.nuvio.app.features.webbrowser.WebBrowserScreen
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.p2p.P2pSettingsRepository
@@ -1584,6 +1586,14 @@ internal fun MainAppContent(
             navController.navigate(PlayerRoute(launchId = launchId))
         }
 
+        LaunchedEffect(Unit) {
+            WebBrowserNavigator.openRequests.collect {
+                if (navController.currentRoute !is WebBrowserRoute) {
+                    navController.navigate(WebBrowserRoute())
+                }
+            }
+        }
+
         AppUpdaterHost(
             controller = appUpdaterController,
             modifier = Modifier.fillMaxSize(),
@@ -2000,6 +2010,31 @@ internal fun MainAppContent(
                             initialCode = route.code,
                             onBack = onBack,
                             onWatch = ::openPartyMedia,
+                        )
+                    }
+                }
+                entry<WebBrowserRoute> { route ->
+                    SettingsDestination(route, navController) { onBack ->
+                        WebBrowserScreen(
+                            onBack = onBack,
+                            onPlayInNuvio = { request ->
+                                val launchId = PlayerLaunchStore.put(
+                                    PlayerLaunch(
+                                        profileId = activePlaybackProfileId,
+                                        title = request.title,
+                                        sourceUrl = request.url,
+                                        sourceHeaders = request.headers,
+                                        streamTitle = request.title,
+                                        streamSubtitle = request.pageUrl,
+                                        providerName = "Web Browser",
+                                        providerAddonId = "web-browser",
+                                        contentType = "vod",
+                                        parentMetaId = "web:" + request.pageUrl.hashCode(),
+                                        parentMetaType = "live",
+                                    ),
+                                )
+                                navController.navigate(PlayerRoute(launchId = launchId))
+                            },
                         )
                     }
                 }

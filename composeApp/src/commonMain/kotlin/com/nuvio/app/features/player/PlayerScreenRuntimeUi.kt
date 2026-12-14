@@ -662,6 +662,10 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 }
             } else null,
             isPortraitPlayback = portraitPlayback,
+            onSourceInfoClick = {
+                showNowPlayingPanel = true
+                controlsVisible = false
+            },
             onInfoClick = {
                 val selectedQuality = playerQualityState.selectedVariantFor(selectedPlayerQualityId)
                 InAppLogger.info(
@@ -853,6 +857,14 @@ private fun BoxScope.RenderPlaybackOverlays(
                 delay(1_000L)
             }
         }
+        // A real playback error opens the sources list so another source can be picked at once.
+        // Slow loading or buffering never sets an error, so it never triggers this.
+        LaunchedEffect(errorMessage) {
+            if (errorMessage != null && !isLiveTvPlayback && activeVideoId != null) {
+                delay(600L) // a quiet retry that clears the error wins
+                if (errorMessage != null && !showSourcesPanel) openSourcesPanel()
+            }
+        }
         PlayerPlaybackOverlays(
             playerControlsLocked = playerControlsLocked,
             useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
@@ -960,6 +972,10 @@ private fun BoxScope.RenderPlaybackOverlays(
             onDismissError = {
                 exitPlayer()
             },
+            sourcesPanelVisible = showSourcesPanel,
+            onChooseSource = if (!isLiveTvPlayback && activeVideoId != null) {
+                { openSourcesPanel() }
+            } else null,
         )
     }
 }
@@ -1144,6 +1160,17 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         onVideoSettingsModalDismissed = { showVideoSettingsModal = false },
         animeEnhancementStatus = playbackSnapshot.animeEnhancement,
         showSourcesPanel = showSourcesPanel,
+        sourcesErrorMessage = errorMessage,
+        showNowPlayingPanel = showNowPlayingPanel,
+        nowPlayingInfo = buildSourceNowPlayingInfo(),
+        onNowPlayingChangeSource = {
+            showNowPlayingPanel = false
+            openSourcesPanel()
+        },
+        onNowPlayingDismissed = {
+            showNowPlayingPanel = false
+            controlsVisible = true
+        },
         sourceStreamsState = sourceStreamsState,
         contentTitle = title,
         activeEpisodeTitle = activeEpisodeTitle,

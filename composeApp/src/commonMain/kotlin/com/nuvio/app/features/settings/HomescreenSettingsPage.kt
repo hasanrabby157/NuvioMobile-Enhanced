@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.features.watched.rememberHideWatchedEnabled
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
@@ -192,6 +194,46 @@ internal fun LazyListScope.homescreenSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = HomeCatalogSettingsRepository::setHideUnreleasedContent,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = "Hide watched",
+                    description = "Hide movies and series you have already watched from Home, Discover, catalogs and collections. Search always shows everything.",
+                    checked = rememberHideWatchedEnabled(),
+                    isTablet = isTablet,
+                    onCheckedChange = HomeCatalogSettingsRepository::setHideWatchedContent,
+                )
+                val searchSettings by remember {
+                    HomeCatalogSettingsRepository.snapshot()
+                    HomeCatalogSettingsRepository.uiState
+                }.collectAsStateWithLifecycle()
+                val searchAddonsState by AddonRepository.uiState.collectAsStateWithLifecycle()
+                val searchableAddons = searchAddonsState.addons
+                    .filter { addon ->
+                        addon.enabled && addon.manifest?.catalogs?.any { catalog ->
+                            catalog.extra.any { extra -> extra.name == "search" }
+                        } == true
+                    }
+                    .distinctBy { it.manifestUrl }
+                searchableAddons.forEach { addon ->
+                    val allUrls = searchableAddons.map { it.manifestUrl }
+                    val chosenUrls = searchSettings.searchAddonUrls.ifEmpty { allUrls }
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = "Search in ${addon.displayTitle}",
+                        description = "Only addons switched on here are used for search results. Switch them all on to search everything.",
+                        checked = addon.manifestUrl in chosenUrls,
+                        isTablet = isTablet,
+                        onCheckedChange = { enabled ->
+                            val updated = if (enabled) (chosenUrls + addon.manifestUrl).distinct() else chosenUrls - addon.manifestUrl
+                            // Keep at least one addon on; switching everything on stores "all".
+                            if (updated.isNotEmpty()) {
+                                HomeCatalogSettingsRepository.setSearchAddonUrls(
+                                    if (updated.size >= allUrls.size) emptyList() else updated,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
     }
