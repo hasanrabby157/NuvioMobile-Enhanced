@@ -133,7 +133,6 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -2978,7 +2977,6 @@ private class NuvioLibmpvView(
         executeMpv { mpv.command("stop") }
     }
 
-    fun currentStartupAttemptId(): Int = startupAttemptId.get()
 
     fun isSurfaceReady(): Boolean = surfaceReady.isCompleted
 
