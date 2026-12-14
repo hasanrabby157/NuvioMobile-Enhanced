@@ -2862,10 +2862,6 @@ private class NuvioLibmpvView(
                         "MPV/Android",
                         "loadfile url=${sourceUrl.redactedPlaybackUrlForLogs()} audio=${!sourceAudioUrl.isNullOrBlank()} subtitles=${externalSubtitles.size} playWhenReady=$playWhenReady",
                     )
-                    val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(sourceUrl, requestHeaders)
-                    currentRequestHeaders = effectiveHeaders
-                    startedWithCachedFallbackUa = effectiveHeaders != requestHeaders
-                    fallbackUserAgentRetried = false
                     initialStartPositionMs = startPositionMs
                     initialStartFraction = startFraction
                     loadCurrentSourceNow(playWhenReady = playWhenReady, useInitialStart = true)
