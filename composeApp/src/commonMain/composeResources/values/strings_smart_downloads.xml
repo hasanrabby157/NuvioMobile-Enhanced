@@ -14,4 +14,7 @@
     <string name="smart_downloads_failed_toast">Smart Downloads: couldn't queue the next episode</string>
     <string name="smart_downloads_source_scope_title">Smart Downloads source scope</string>
     <string name="settings_playback_preload_next_episode_smart_downloads">Turned off while Smart Downloads auto-downloads the next episode.</string>
+    <string name="smart_downloads_auto_delete_settings_title">Smart Downloads: Auto-delete watched</string>
+    <string name="smart_downloads_auto_next_settings_title">Smart Downloads: Auto-download next episode</string>
+    <string name="smart_downloads_trigger_description">Start downloading the next episode once playback reaches this point.</string>
 </resources>
