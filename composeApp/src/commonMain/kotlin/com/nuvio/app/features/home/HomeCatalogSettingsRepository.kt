@@ -54,6 +54,7 @@ internal data class HomeCatalogSettingsUiState(
     val showCatalogType: Boolean = true,
     val hideUnreleasedContent: Boolean = false,
     val hideWatchedContent: Boolean = false,
+    val searchAddonUrls: List<String> = emptyList(),
     val followAddonsOrder: Boolean = false,
     val items: List<HomeCatalogSettingsItem> = emptyList(),
 ) {
@@ -74,6 +75,8 @@ internal data class HomeCatalogSettingsUiState(
             append(hideUnreleasedContent)
             append('|')
             append(hideWatchedContent)
+            append('|')
+            append(searchAddonUrls.joinToString(","))
             append('|')
             append(followAddonsOrder)
             append('|')
@@ -156,6 +159,7 @@ private data class StoredHomeCatalogSettingsPayload(
     val showCatalogType: Boolean = true,
     val hideUnreleasedContent: Boolean = false,
     val hideWatchedContent: Boolean = false,
+    val searchAddonUrls: List<String> = emptyList(),
     val followAddonsOrder: Boolean = false,
     val items: List<StoredHomeCatalogPreference> = emptyList(),
     val heroSourcesChosen: Boolean? = null,
@@ -196,8 +200,19 @@ object HomeCatalogSettingsRepository {
     private var showCatalogType = true
     private var hideUnreleasedContent = false
     private var hideWatchedContent = false
+    private var searchAddonUrls: List<String> = emptyList()
     private var heroSourcesChosen = false
     private var followAddonsOrder = false
+
+    /** Which addons search queries. An empty list means every addon. Stored locally. */
+    fun setSearchAddonUrls(urls: List<String>) {
+        ensureLoaded()
+        val cleaned = urls.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (searchAddonUrls == cleaned) return
+        searchAddonUrls = cleaned
+        publish()
+        persist()
+    }
 
     /** Global "Hide Watched" switch. Stored locally; filtering happens in the UI layers. */
     fun setHideWatchedContent(enabled: Boolean) {
@@ -219,6 +234,7 @@ object HomeCatalogSettingsRepository {
         showCatalogType = true
         hideUnreleasedContent = false
         hideWatchedContent = false
+        searchAddonUrls = emptyList()
         heroSourcesChosen = false
         followAddonsOrder = false
         definitions = emptyList()
@@ -243,6 +259,7 @@ object HomeCatalogSettingsRepository {
         showCatalogType = true
         hideUnreleasedContent = false
         hideWatchedContent = false
+        searchAddonUrls = emptyList()
         heroSourcesChosen = false
         followAddonsOrder = false
         _uiState.value = HomeCatalogSettingsUiState()
@@ -433,6 +450,7 @@ object HomeCatalogSettingsRepository {
         showCatalogType = true
         hideUnreleasedContent = false
         hideWatchedContent = false
+        searchAddonUrls = emptyList()
         heroSourcesChosen = false
         followAddonsOrder = false
         preferences = emptyMap()
@@ -567,6 +585,7 @@ object HomeCatalogSettingsRepository {
             showCatalogType = parsedPayload.showCatalogType
             hideUnreleasedContent = parsedPayload.hideUnreleasedContent
             hideWatchedContent = parsedPayload.hideWatchedContent
+            searchAddonUrls = parsedPayload.searchAddonUrls
             followAddonsOrder = parsedPayload.followAddonsOrder
             preferences = parsedPayload.items.associateBy { it.key }
             heroSourcesChosen = parsedPayload.heroSourcesChosen ?: hasStoredHeroChoice(parsedPayload.items)
@@ -699,6 +718,7 @@ object HomeCatalogSettingsRepository {
             showCatalogType = showCatalogType,
             hideUnreleasedContent = hideUnreleasedContent,
             hideWatchedContent = hideWatchedContent,
+            searchAddonUrls = searchAddonUrls,
             followAddonsOrder = followAddonsOrder,
             items = items,
         )
@@ -716,6 +736,7 @@ object HomeCatalogSettingsRepository {
                     showCatalogType = showCatalogType,
                     hideUnreleasedContent = hideUnreleasedContent,
                     hideWatchedContent = hideWatchedContent,
+                    searchAddonUrls = searchAddonUrls,
                     followAddonsOrder = followAddonsOrder,
                     items = preferences.values.sortedBy { it.order },
                     heroSourcesChosen = heroSourcesChosen,
