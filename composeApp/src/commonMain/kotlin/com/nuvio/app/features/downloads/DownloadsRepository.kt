@@ -3,6 +3,8 @@ package com.nuvio.app.features.downloads
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.core.sync.AppForegroundMonitor
 import com.nuvio.app.core.sync.AppVisibility
+import com.nuvio.app.features.p2p.P2pSettingsRepository
+import com.nuvio.app.features.p2p.buildP2pMagnetUri
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
@@ -184,16 +186,36 @@ object DownloadsRepository {
         stream: StreamItem,
         episodeOverview: String? = null,
         showMeta: MetaDetails? = null,
-        sourceUrlOverride: String? = null,
     ): DownloadEnqueueResult {
         ensureLoaded()
 
-        val sourceUrl = (sourceUrlOverride ?: stream.playableDirectUrl)
+        val directUrl = stream.playableDirectUrl
             ?.trim()
             ?.takeIf { it.isNotBlank() }
+        val torrentSource = if (directUrl == null) {
+            val infoHash = stream.p2pInfoHash ?: return DownloadEnqueueResult.MissingUrl
+            if (!P2pSettingsRepository.isVisible) {
+                return DownloadEnqueueResult.UnsupportedFormat
+            }
+            P2pSettingsRepository.ensureLoaded()
+            if (!P2pSettingsRepository.uiState.value.p2pEnabled) {
+                return DownloadEnqueueResult.P2pDisabled
+            }
+            DownloadTorrentSource(
+                infoHash = infoHash,
+                fileIdx = stream.p2pFileIdx,
+                filename = stream.behaviorHints.filename,
+                trackers = stream.p2pTrackers,
+            )
+        } else {
+            null
+        }
+        val sourceUrl = directUrl
+            ?: torrentSource?.let { buildP2pMagnetUri(it.infoHash, it.trackers) }
             ?: return DownloadEnqueueResult.MissingUrl
 
-        if (!sourceUrl.isSupportedDownloadUrl()) {
+        // A ClearKey file would be stored encrypted, with no keys to play it back.
+        if ((torrentSource == null && !sourceUrl.isSupportedDownloadUrl()) || stream.behaviorHints.clearKeys != null) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
 
@@ -235,6 +257,7 @@ object DownloadsRepository {
             episodeTitle = episodeTitle,
             fallbackTitle = stream.streamLabel,
             sourceUrl = sourceUrl,
+            sourceFileName = stream.behaviorHints.filename,
             downloadId = downloadId,
         )
 
@@ -256,9 +279,11 @@ object DownloadsRepository {
             streamSubtitle = stream.streamSubtitle,
             providerName = stream.addonName,
             providerAddonId = stream.addonId,
+            bingeGroup = stream.behaviorHints.bingeGroup?.trim()?.takeIf { it.isNotEmpty() },
             sourceUrl = sourceUrl,
             sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+            torrentSource = torrentSource,
             subtitleRequests = addonSubtitleRequests(
                 type = contentType,
                 videoId = videoId,
@@ -789,6 +814,7 @@ private fun buildFileName(
     episodeTitle: String?,
     fallbackTitle: String,
     sourceUrl: String,
+    sourceFileName: String?,
     downloadId: String,
 ): String {
     val baseTitle = if (seasonNumber != null && episodeNumber != null) {
@@ -807,11 +833,9 @@ private fun buildFileName(
         title.ifBlank { fallbackTitle }
     }
 
-    val extension = if (sourceUrl.startsWith(P2P_DOWNLOAD_SCHEME, ignoreCase = true)) {
-        p2pDownloadFileExtension(sourceUrl)
-    } else {
-        sourceUrl.fileExtensionFromUrl()
-    }
+    val extension = sourceUrl.fileExtensionFromUrl()
+        ?: sourceFileName?.fileExtensionFromUrl()
+        ?: "mp4"
     return buildString {
         append(baseTitle.sanitizeFileName().ifBlank { "download" }.take(92))
         append('_')
@@ -824,22 +848,17 @@ private fun buildFileName(
 private fun String.sanitizeFileName(): String =
     trim().replace(Regex("[^A-Za-z0-9._ -]"), "_")
 
-private fun String.fileExtensionFromUrl(): String {
+private fun String.fileExtensionFromUrl(): String? {
     val withoutQuery = substringBefore('?').substringBefore('#')
     val suffix = withoutQuery.substringAfterLast('.', missingDelimiterValue = "")
         .lowercase()
         .trim()
 
-    return if (suffix.length in 2..5 && suffix.all { it.isLetterOrDigit() }) {
-        suffix
-    } else {
-        "mp4"
-    }
+    return suffix.takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
 }
 
 internal fun String.isSupportedDownloadUrl(): Boolean {
     val normalized = trim().lowercase()
-    if (normalized.startsWith(P2P_DOWNLOAD_SCHEME)) return parseP2pDownloadUrl(trim()) != null
     if (normalized.startsWith("magnet:")) return false
     if (normalized.endsWith(".m3u8") || normalized.contains(".m3u8?")) return false
     if (normalized.endsWith(".mpd") || normalized.contains(".mpd?")) return false

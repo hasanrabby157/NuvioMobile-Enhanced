@@ -113,7 +113,6 @@ object AddonRepository {
             "Addons/Repository",
             "profile changed requested=$profileId effective=$effectiveProfileId previous=$currentProfileId",
         )
-        InAppLogger.info("Addons/Repository", "cancel active refreshes")
         activeRefreshJobs.cancelAll()
         currentProfileId = effectiveProfileId
         initialized = false
@@ -122,7 +121,7 @@ object AddonRepository {
     }
 
     fun clearLocalState() {
-        InAppLogger.info("Addons/Repository", "cancel active refreshes")
+        InAppLogger.info("Addons/Repository", "clear local in-memory state")
         activeRefreshJobs.cancelAll()
         pushJobsByProfile.values.forEach(Job::cancel)
         pushJobsByProfile.clear()
@@ -357,12 +356,8 @@ object AddonRepository {
         pushToServer()
     }
 
-    fun moveAddon(fromIndex: Int, toIndex: Int) {
-        if (isUsingPrimaryAddonsFromSecondaryProfile()) {
-            InAppLogger.warn("Addons/Repository", "moveAddon blocked because active profile uses primary addons")
-            return
-        }
-        var movedUrl: String? = null
+    fun moveAddon(fromIndex: Int, toIndex: Int): Boolean {
+        if (isUsingPrimaryAddonsFromSecondaryProfile()) return false
         var changed = false
         _uiState.update { current ->
             val addons = current.addons
@@ -380,17 +375,14 @@ object AddonRepository {
 
             val reordered = addons.toMutableList()
             val movingAddon = reordered.removeAt(fromIndex)
-            movedUrl = movingAddon.manifestUrl
             reordered.add(toIndex, movingAddon)
             changed = true
             current.copy(addons = reordered)
         }
-        movedUrl?.let { url ->
-            InAppLogger.info("Addons/Repository", "moveAddon from=$fromIndex to=$toIndex url=${InAppLogger.redactUrl(url)}")
-        }
-        if (!changed) return
+        if (!changed) return false
         persist()
         pushToServer()
+        return true
     }
 
     fun setAddonEnabled(manifestUrl: String, enabled: Boolean) {
@@ -465,6 +457,7 @@ object AddonRepository {
                         } else {
                             result.fold(
                                 onSuccess = { manifest ->
+                                    InAppLogger.info("Addons/Manifest", "refresh success name=${manifest.name} url=${InAppLogger.redactUrl(manifestUrl)}")
                                     addon.copy(
                                         manifest = manifest,
                                         isRefreshing = false,
@@ -472,6 +465,7 @@ object AddonRepository {
                                     )
                                 },
                                 onFailure = { error ->
+                                    InAppLogger.error("Addons/Manifest", "refresh failed url=${InAppLogger.redactUrl(manifestUrl)}: ${InAppLogger.throwableSummary(error)}")
                                     addon.copy(
                                         isRefreshing = false,
                                         errorMessage = error.message ?: getString(Res.string.addon_load_manifest_failed),

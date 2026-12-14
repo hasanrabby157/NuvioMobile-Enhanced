@@ -471,17 +471,14 @@ object MetaDetailsRepository {
                 }
             }
         }
-        // For series, an add-on without episodes does not end the search: later add-ons can fill them in.
-        val resolvedMeta = resolveMetaFromManifests(type, manifests.indices.toList()) { index ->
-            attempts[index].await()
-        }
-        var selected: Pair<AddonManifest, MetaDetails>? = null
-        if (resolvedMeta != null) {
-            val firstIndex = manifests.indices.firstOrNull { attempts[it].await() != null }
-            if (firstIndex != null) selected = manifests[firstIndex] to resolvedMeta
+        var baseIndex: Int? = null
+        val resolved = resolveMetaFromManifests(type, manifests.indices.toList()) { index ->
+            attempts[index].await()?.also { if (baseIndex == null) baseIndex = index }
         }
         attempts.forEach { it.cancel() }
-        val (manifest, meta) = selected ?: run {
+        val manifest = baseIndex?.let(manifests::get)
+        val meta = resolved
+        if (manifest == null || meta == null) {
             tmdbWarmup.cancel()
             return@coroutineScope null
         }

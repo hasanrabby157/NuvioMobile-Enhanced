@@ -4,6 +4,8 @@ import co.touchlab.kermit.Logger
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.function
 import com.nuvio.app.core.logging.InAppLogger
+import com.dokar.quickjs.binding.asyncFunction
+import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.plugins.runtime.host.HostModule
 import com.nuvio.app.features.plugins.runtime.PLUGIN_TIMEOUT_MS
@@ -68,7 +70,8 @@ internal class FetchBridge(
     ): String {
         val headers = parseHeaders(headersJson).toMutableMap()
         if (!headers.containsKey("User-Agent")) {
-            headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" +
+                " Nuvio/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
         }
 
         InAppLogger.info(
