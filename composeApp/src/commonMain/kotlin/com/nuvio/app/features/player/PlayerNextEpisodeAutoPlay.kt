@@ -16,6 +16,7 @@ import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
+import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamAutoPlaySource
@@ -27,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -89,6 +91,8 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     contentType: String?,
     settings: PlayerSettingsUiState,
     currentStreamBingeGroup: String?,
+    currentAddonId: String?,
+    currentStreamLabel: String?,
     onDownloadedEpisodeSelected: (DownloadItem, MetaVideo) -> Unit,
     /** The source auto-play picked, the episode, and the sources tried before the source. */
     onEpisodeStreamSelected: (StreamItem, MetaVideo, PlayerSourceFallbackTried) -> Unit,
@@ -263,6 +267,19 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 debridEnabled = debridSettings.canResolvePlayableLinks,
                 activeResolverProviderId = debridSettings.activeResolverProviderId,
             )
+        }
+
+        // Playing from a media server (Plex, Emby, Jellyfin): stay on that server when it has the
+        // next episode. Server files have no binge group, so the usual matching can't do this.
+        currentAddonId?.takeIf { ServerStreams.isServerSourceId(it) }?.let { serverId ->
+            val state = withTimeoutOrNull(NEXT_EPISODE_SERVER_TIMEOUT_MS) {
+                PlayerStreamsRepository.episodeStreamsState.first { state ->
+                    state.groups.none { it.addonId == serverId && it.isLoading }
+                }
+            }
+            val serverStreams = state?.groups?.firstOrNull { it.addonId == serverId }?.streams.orEmpty()
+            (serverStreams.firstOrNull { it.streamLabel == currentStreamLabel } ?: serverStreams.firstOrNull())
+                ?.let(::selectStream)
         }
 
         val innerJob = launch {
