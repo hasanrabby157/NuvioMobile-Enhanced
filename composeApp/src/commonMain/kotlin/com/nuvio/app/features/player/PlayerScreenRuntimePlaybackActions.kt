@@ -489,6 +489,7 @@ internal fun PlayerScreenRuntime.notifySmartDownloadsProgress() {
         background = playbackSession.background,
         logo = playbackSession.logo,
         currentBingeGroup = currentStreamBingeGroup,
+        currentStream = activeStream,
     )
 }
 

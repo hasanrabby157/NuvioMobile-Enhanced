@@ -8,6 +8,8 @@ import com.nuvio.app.features.player.MiniPlayerController
 import com.nuvio.app.features.player.PlayerStreamsRepository
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.debrid.DebridStreamMetadata
+import com.nuvio.app.features.debrid.DebridStreamPreferences
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.details.MetaDetails
@@ -154,6 +156,7 @@ object SmartDownloadsManager {
         val fallbackBackground: String?,
         val fallbackLogo: String?,
         val bingeGroup: String?,
+        val currentStream: StreamItem? = null,
         val parentMetaId: String,
         val contentType: String,
         val currentSeason: Int,
@@ -330,6 +333,7 @@ object SmartDownloadsManager {
         background: String? = null,
         logo: String? = null,
         currentBingeGroup: String? = null,
+        currentStream: StreamItem? = null,
     ) {
         val currentSettings = settings.value
         if (!currentSettings.isEnabled) return
@@ -383,6 +387,7 @@ object SmartDownloadsManager {
             fallbackLogo = completedDownload?.logo ?: logo,
             bingeGroup = completedDownload?.bingeGroup
                 ?: currentBingeGroup?.trim()?.takeIf { it.isNotEmpty() },
+            currentStream = currentStream,
             parentMetaId = normalizedMetaId,
             contentType = contentType.ifBlank { completedDownload?.parentMetaType.orEmpty() },
             currentSeason = season,
@@ -589,6 +594,7 @@ object SmartDownloadsManager {
                     streams = streams,
                     preferredResolution = preferredResolution,
                     preferredBingeGroup = preferredBingeGroup,
+                    preferredStream = request.currentStream,
                 )
                 if (candidates.isEmpty()) return
 
@@ -815,10 +821,25 @@ internal fun rankSmartDownloadCandidates(
     preferredResolution: DownloadPreferredResolution,
     preferredBingeGroup: String?,
     maxCandidates: Int = MAX_SMART_DOWNLOAD_CANDIDATES,
+    preferredStream: StreamItem? = null,
 ): List<StreamItem> {
     if (streams.isEmpty() || maxCandidates <= 0) return emptyList()
     val result = mutableListOf<StreamItem>()
     val remaining = streams.toMutableList()
+    // First choice: the same source the user is watching (same add-on, same kind of file, closest size).
+    if (preferredStream != null) {
+        val match = findSourceMatch(
+            candidates = streams,
+            preferred = preferredStream,
+            preferredFacts = DebridStreamMetadata.facts(preferredStream, DebridStreamPreferences()),
+            preferredSize = StreamSourcePrefillSelector.sizeBytes(preferredStream),
+        )
+        if (match != null && match.status != SourceMatchStatus.NoMatch) {
+            val idx = remaining.indexOfFirst { it === match.stream }
+            if (idx >= 0) remaining.removeAt(idx)
+            result.add(match.stream)
+        }
+    }
     val bingeKey = preferredBingeGroup?.trim()?.takeIf { it.isNotEmpty() }
     if (bingeKey != null) {
         val bingeRemaining = remaining.filter {

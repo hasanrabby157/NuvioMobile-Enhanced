@@ -9,6 +9,7 @@ import com.nuvio.app.features.details.findEmbeddedStreams
 import com.nuvio.app.features.details.normalizeSeasonNumber
 import com.nuvio.app.features.details.seasonSortKey
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.servers.ServerRepository
 import com.nuvio.app.features.streams.StreamSourceLoader
 import com.nuvio.app.features.streams.StreamSourcePrefillSelector
 import com.nuvio.app.features.streams.runCatchingUnlessCancelled
@@ -355,6 +356,8 @@ object BatchDownloadCoordinator {
             val preferredResolution = DownloadsSettingsRepository.preferredResolution.value
             val allowedAddons = DownloadsSettingsRepository.batchSourceAddons.value
             val allowedPlugins = DownloadsSettingsRepository.batchSourcePlugins.value
+            // Media servers can't be downloaded from in bulk, so the dialog never searches them.
+            val serverLabels = ServerRepository.enabledConnections().map { ServerRepository.sourceLabel(it) }.toSet()
             episodesToLoad.map { episode ->
                 launch(Dispatchers.Default) {
                     sourceLoadPermits.withPermit {
@@ -368,10 +371,10 @@ object BatchDownloadCoordinator {
                                     episode = target.episode,
                                     embeddedStreams = plan.meta.findEmbeddedStreams(target.streamVideoId),
                                     timeoutMs = SOURCE_LOAD_TIMEOUT_MS,
-                                    includeAddon = { name -> allowedAddons.isEmpty() || name in allowedAddons },
+                                    includeAddon = { name -> name !in serverLabels && (allowedAddons.isEmpty() || name in allowedAddons) },
                                     includePlugin = { name -> allowedPlugins.isEmpty() || name in allowedPlugins },
                                 )
-                            }.getOrElse { emptyList() }
+                            }.getOrElse { emptyList() }.filter { it.serverTarget == null }
                             val selection = StreamSourcePrefillSelector.selectForBatch(streams, preferredResolution)
 
                             updateEpisode(plan.meta.id, season, episode) { item ->

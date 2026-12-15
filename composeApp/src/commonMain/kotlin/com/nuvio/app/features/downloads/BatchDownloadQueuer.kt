@@ -9,10 +9,8 @@ import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.profiles.ProfileRepository
-import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.isResolverDependent
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,21 +118,6 @@ internal object BatchDownloadQueuer {
         candidate: StreamItem,
         target: BatchEpisodeTarget,
     ): StreamCandidateResolution {
-        // Media server items have no link until the server prepares a download for them.
-        if (candidate.needsServerPreparation) {
-            return try {
-                val prepared = ServerStreams.prepareDownload(candidate)
-                if (prepared.isDownloadableDirectLink()) {
-                    StreamCandidateResolution.Success(prepared)
-                } else {
-                    StreamCandidateResolution.Failed("Server link not downloadable")
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                StreamCandidateResolution.Failed("Media server could not prepare the download")
-            }
-        }
         if (candidate.isDownloadableDirectLink()) return StreamCandidateResolution.Success(candidate)
 
         // A torrent without a usable debrid route downloads through the built-in torrent engine.

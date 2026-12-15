@@ -17,6 +17,6 @@
     <string name="smart_downloads_auto_delete_settings_title">Smart Downloads: Auto-delete watched</string>
     <string name="smart_downloads_auto_next_settings_title">Smart Downloads: Auto-download next episode</string>
     <string name="smart_downloads_trigger_description">Start downloading the next episode once playback reaches this point.</string>
-    <string name="batch_download_sources_addons_title">Download dialog: add-ons &amp; servers</string>
+    <string name="batch_download_sources_addons_title">Download dialog: add-ons</string>
     <string name="batch_download_sources_plugins_title">Download dialog: plugins</string>
 </resources>

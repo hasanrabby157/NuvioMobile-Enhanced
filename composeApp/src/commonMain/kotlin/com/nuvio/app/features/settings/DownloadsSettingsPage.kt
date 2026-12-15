@@ -4,7 +4,6 @@ import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.plugins.PluginRepository
-import com.nuvio.app.features.servers.ServerRepository
 import nuvio.composeapp.generated.resources.batch_download_sources_addons_title
 import nuvio.composeapp.generated.resources.batch_download_sources_plugins_title
 import com.nuvio.app.features.streams.StreamAutoPlaySource
@@ -231,11 +230,10 @@ internal fun LazyListScope.downloadsSettingsContent(
                 .enabledAddons()
                 .filter { addon -> addon.manifest?.resources?.any { it.name == "stream" } == true }
                 .mapNotNull { addon -> addon.displayTitle.ifBlank { addon.manifest?.name.orEmpty() }.takeIf { it.isNotBlank() } }
-            val serverNames = ServerRepository.enabledConnections().map { ServerRepository.sourceLabel(it) }
             StreamAutoPlayProviderSelectionDialog(
                 title = stringResource(Res.string.batch_download_sources_addons_title),
                 allLabel = stringResource(Res.string.settings_playback_all_addons),
-                items = (addonNames + serverNames).distinct().sorted(),
+                items = addonNames.distinct().sorted(),
                 selectedItems = batchSourceAddons,
                 onSelectionSaved = {
                     DownloadsSettingsRepository.setBatchSourceAddons(it)

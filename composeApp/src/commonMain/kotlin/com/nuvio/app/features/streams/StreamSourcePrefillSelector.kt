@@ -68,7 +68,6 @@ internal object StreamSourcePrefillSelector {
 
     private fun isDownloadCapable(stream: StreamItem): Boolean {
         return isDownloadableDirectUrl(stream.playableDirectUrl) ||
-            stream.serverTarget != null ||
             DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)
     }
 
