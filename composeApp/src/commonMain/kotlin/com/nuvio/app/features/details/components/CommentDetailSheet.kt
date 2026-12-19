@@ -206,11 +206,13 @@ fun CommentDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = stringResource(Res.string.detail_comments_likes, comment.likes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (comment.showLikes) {
+                        Text(
+                            text = stringResource(Res.string.detail_comments_likes, comment.likes),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 comment.createdAt?.take(10)?.let { date ->
                     Text(

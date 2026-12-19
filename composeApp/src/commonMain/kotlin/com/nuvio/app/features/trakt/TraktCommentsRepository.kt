@@ -1,9 +1,14 @@
 package com.nuvio.app.features.trakt
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.tmdb.TmdbService
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.buildTmdbUrl
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,6 +44,9 @@ object TraktCommentsRepository {
         page: Int = 1,
         forceRefresh: Boolean = false,
     ): TraktCommentsPage {
+        // Without a Trakt login or API key, show TMDB user reviews instead.
+        if (commentsHeaders() == null) return getTmdbReviewsPage(meta, page, forceRefresh)
+
         val target = resolveCommentsTarget(meta)
             ?: return TraktCommentsPage(emptyList(), page, 0, 0)
         val cacheKey = "${target.type.apiValue}|${target.pathId}"
@@ -137,6 +145,76 @@ object TraktCommentsRepository {
             "trakt-api-version" to "2",
             "trakt-api-key" to TraktConfig.CLIENT_ID,
         )
+    }
+
+    private suspend fun getTmdbReviewsPage(
+        meta: MetaDetails,
+        page: Int,
+        forceRefresh: Boolean,
+    ): TraktCommentsPage {
+        val empty = TraktCommentsPage(emptyList(), page, 0, 0)
+        val type = resolveCommentsType(meta) ?: return empty
+        val mediaType = if (type == TraktCommentsType.MOVIE) "movie" else "tv"
+        TmdbSettingsRepository.ensureLoaded()
+        val apiKey = TmdbSettingsRepository.effectiveApiKey()
+        if (apiKey.isBlank()) return empty
+
+        val tmdbId = TmdbService.ensureTmdbId(meta.id, mediaType) ?: return empty
+        val cacheKey = "tmdb|$mediaType|$tmdbId"
+        if (forceRefresh) {
+            cacheMutex.withLock { cache.remove(cacheKey) }
+        } else {
+            cacheMutex.withLock {
+                val cached = cache[cacheKey]
+                if (
+                    cached != null &&
+                    currentTimeMillis() - cached.updatedAtMs <= COMMENTS_CACHE_TTL_MS &&
+                    cached.pages.containsKey(page)
+                ) {
+                    return TraktCommentsPage(cached.pages.getValue(page), page, cached.pageCount, cached.itemCount)
+                }
+            }
+        }
+
+        val url = buildTmdbUrl(
+            endpoint = "$mediaType/$tmdbId/reviews",
+            apiKey = apiKey,
+            query = mapOf("page" to page.toString()),
+        )
+        val dto = try {
+            commentsJson.decodeFromString<TmdbReviewsResponseDto>(httpGetText(url))
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            log.w(e) { "Failed to load TMDB reviews for $mediaType/$tmdbId" }
+            return empty
+        }
+        val items = dto.results
+            .filter { it.content.isNotBlank() }
+            .map { review ->
+                TraktCommentReview(
+                    id = review.id.hashCode().toLong(),
+                    authorDisplayName = review.authorDetails?.name?.takeIf { it.isNotBlank() }
+                        ?: review.author.ifBlank { "TMDB" },
+                    authorUsername = review.authorDetails?.username?.takeIf { it.isNotBlank() },
+                    comment = review.content.replace("\r\n", "\n").trim(),
+                    review = true,
+                    showLikes = false,
+                    rating = review.authorDetails?.rating?.roundToInt(),
+                    createdAt = review.createdAt,
+                    updatedAt = review.updatedAt,
+                )
+            }
+
+        cacheMutex.withLock {
+            val cached = cache[cacheKey]
+            cache[cacheKey] = TimedCache(
+                pages = (cached?.pages.orEmpty()) + (page to items),
+                pageCount = dto.totalPages,
+                itemCount = dto.totalResults,
+                updatedAtMs = currentTimeMillis(),
+            )
+        }
+        return TraktCommentsPage(items, page, dto.totalPages, dto.totalResults)
     }
 
     private suspend fun resolveCommentsTarget(meta: MetaDetails): ResolvedCommentsTarget? {

@@ -676,7 +676,7 @@
     <string name="detail_comments_badge_rating">%1$d/10</string>
     <string name="detail_comments_badge_review">Review</string>
     <string name="detail_comments_badge_spoiler">Spoiler</string>
-    <string name="detail_comments_empty">No Trakt reviews available yet.</string>
+    <string name="detail_comments_empty">No reviews available yet.</string>
     <string name="detail_comments_likes">%1$d likes</string>
     <string name="detail_comments_spoiler_card">This comment contains spoilers.</string>
     <string name="detail_comments_spoiler_hidden_sheet">This comment contains spoilers and has been hidden.</string>

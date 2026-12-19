@@ -234,13 +234,15 @@ private fun CommentCard(
                             maxLines = 1,
                         )
                     }
-                    Text(
-                        text = stringResource(Res.string.detail_comments_likes, review.likes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (review.showLikes) {
+                        Text(
+                            text = stringResource(Res.string.detail_comments_likes, review.likes),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

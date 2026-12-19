@@ -12,6 +12,7 @@ data class TraktCommentReview(
     val containsInlineSpoilers: Boolean = false,
     val review: Boolean = false,
     val likes: Int = 0,
+    val showLikes: Boolean = true,
     val rating: Int? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
@@ -74,4 +75,28 @@ internal data class TraktCommentsIdsDto(
     @SerialName("slug") val slug: String? = null,
     @SerialName("imdb") val imdb: String? = null,
     @SerialName("tmdb") val tmdb: Int? = null,
+)
+
+@Serializable
+internal data class TmdbReviewsResponseDto(
+    @SerialName("results") val results: List<TmdbReviewDto> = emptyList(),
+    @SerialName("total_pages") val totalPages: Int = 0,
+    @SerialName("total_results") val totalResults: Int = 0,
+)
+
+@Serializable
+internal data class TmdbReviewDto(
+    @SerialName("id") val id: String = "",
+    @SerialName("author") val author: String = "",
+    @SerialName("content") val content: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("author_details") val authorDetails: TmdbReviewAuthorDto? = null,
+)
+
+@Serializable
+internal data class TmdbReviewAuthorDto(
+    @SerialName("name") val name: String? = null,
+    @SerialName("username") val username: String? = null,
+    @SerialName("rating") val rating: Double? = null,
 )
