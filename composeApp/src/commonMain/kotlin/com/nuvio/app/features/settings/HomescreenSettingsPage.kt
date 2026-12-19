@@ -203,25 +203,37 @@ internal fun LazyListScope.homescreenSettingsContent(
                         } == true
                     }
                     .distinctBy { it.manifestUrl }
-                searchableAddons.forEach { addon ->
+                if (searchableAddons.isNotEmpty()) {
+                    var showSearchSourcesDialog by remember { mutableStateOf(false) }
+                    val titleToUrl = searchableAddons.associate { it.displayTitle to it.manifestUrl }
                     val allUrls = searchableAddons.map { it.manifestUrl }
-                    val chosenUrls = searchSettings.searchAddonUrls.ifEmpty { allUrls }
+                    val chosenUrls = searchSettings.searchAddonUrls.filter { it in allUrls }
                     SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = "Search in ${addon.displayTitle}",
-                        description = "Only addons switched on here are used for search results. Switch them all on to search everything.",
-                        checked = addon.manifestUrl in chosenUrls,
-                        isTablet = isTablet,
-                        onCheckedChange = { enabled ->
-                            val updated = if (enabled) (chosenUrls + addon.manifestUrl).distinct() else chosenUrls - addon.manifestUrl
-                            // Keep at least one addon on; switching everything on stores "all".
-                            if (updated.isNotEmpty()) {
-                                HomeCatalogSettingsRepository.setSearchAddonUrls(
-                                    if (updated.size >= allUrls.size) emptyList() else updated,
-                                )
-                            }
+                    SettingsNavigationRow(
+                        title = "Search sources",
+                        description = if (chosenUrls.isEmpty()) {
+                            "All search addons"
+                        } else {
+                            "${chosenUrls.size} selected"
                         },
+                        isTablet = isTablet,
+                        onClick = { showSearchSourcesDialog = true },
                     )
+                    if (showSearchSourcesDialog) {
+                        StreamAutoPlayProviderSelectionDialog(
+                            title = "Search sources",
+                            allLabel = "All search addons",
+                            items = titleToUrl.keys.toList(),
+                            selectedItems = titleToUrl.filterValues { it in chosenUrls }.keys,
+                            onSelectionSaved = { picked ->
+                                val urls = picked.mapNotNull(titleToUrl::get)
+                                HomeCatalogSettingsRepository.setSearchAddonUrls(
+                                    if (urls.size >= allUrls.size) emptyList() else urls,
+                                )
+                            },
+                            onDismiss = { showSearchSourcesDialog = false },
+                        )
+                    }
                 }
             }
         }
